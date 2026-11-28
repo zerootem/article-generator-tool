@@ -2628,7 +2628,8 @@ hintR.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12h13"/><path d="m13 7 5
   /* بناء الطلب حسب المزود */
   function buildRequest(providerId, apiKey, systemPrompt, userPrompt, opts){
     const model      = opts.model || getModel(providerId);
-    const maxTokens  = opts.maxTokens  || 4000;
+    /* DeepSeek يرفض max_tokens أكبر من 8192 ويُعيد 400 invalid argument. */
+    const maxTokens  = providerId === 'deepseek' ? Math.min(opts.maxTokens || 4000, 8192) : (opts.maxTokens || 4000);
     const temperature = (opts.temperature !== undefined) ? opts.temperature : 0.7;
     const jsonMode   = !!opts.jsonMode;
 
@@ -2893,7 +2894,67 @@ async function callAI(opts){
   }
 
   /* مساعد: تحليل JSON مع تنظيف العلامات */
-function parseJSONSafe(raw){
+function escapeRawControlChars(text){
+    let out = '', inStr = false, esc = false;
+    for (const ch of text){
+      if (inStr){
+        if (esc){ out += ch; esc = false; continue; }
+        if (ch === '\\'){ out += ch; esc = true; continue; }
+        if (ch === '"'){ out += ch; inStr = false; continue; }
+        if (ch === '\n'){ out += '\\n'; continue; }
+        if (ch === '\r'){ out += '\\r'; continue; }
+        if (ch === '\t'){ out += '\\t'; continue; }
+        out += ch;
+        continue;
+      }
+      if (ch === '"') inStr = true;
+      out += ch;
+    }
+    return { text: out, inString: inStr, escaped: out !== text };
+  }
+  /* يقصّ JSON مقطوعاً عند آخر قسم مكتمل ثم يغلق الأقواس المفتوحة. */
+  function repairTruncatedJson(source){
+    const start = source.indexOf('{');
+    if (start < 0) return null;
+    let text = source.slice(start);
+    const scan = (value) => {
+      let inStr = false, esc = false, lastSectionEnd = -1;
+      const stack = [];
+      for (let i = 0; i < value.length; i++){
+        const ch = value[i];
+        if (inStr){
+          if (esc) esc = false;
+          else if (ch === '\\') esc = true;
+          else if (ch === '"') inStr = false;
+          continue;
+        }
+        if (ch === '"'){ inStr = true; continue; }
+        if (ch === '{' || ch === '['){ stack.push(ch === '{' ? '}' : ']'); continue; }
+        if (ch === '}' || ch === ']'){
+          if (stack.length) stack.pop();
+          /* نهاية عنصر داخل مصفوفة sections (عمق 2) */
+          if (ch === '}' && stack.length === 2) lastSectionEnd = i;
+          continue;
+        }
+      }
+      return { stack, inStr, lastSectionEnd };
+    };
+    let state = scan(text);
+    if (state.inStr || state.stack.length){
+      if (state.lastSectionEnd > 0){
+        text = text.slice(0, state.lastSectionEnd + 1);
+      }
+    }
+    text = text.replace(/,\s*$/, '');
+    let fixed = escapeRawControlChars(text);
+    text = fixed.text.replace(/,\s*$/, '');
+    state = scan(text);
+    if (state.inStr) text += '"';
+    text = text.replace(/,\s*$/, '');
+    while (state.stack.length) text += state.stack.pop();
+    return text;
+  }
+  function parseJSONSafe(raw){
     if (!raw) return null;
     let s = String(raw)
       .replace(/^\s*```json[\r\n]*/im, '')
@@ -2904,6 +2965,13 @@ function parseJSONSafe(raw){
     catch(e){
       const m = s.match(/\{[\s\S]*\}/);
       if (m) { try { return JSON.parse(m[0]); } catch(e2){} }
+      /* 1) أخطاء التحكم: أسطر/علامات تبويب حرفية داخل النصوص */
+      try { const fixed = escapeRawControlChars(m ? m[0] : s); if (fixed.escaped) return JSON.parse(fixed.text); } catch(e3){}
+      /* 2) استجابة مقطوعة: قصّ عند آخر قسم مكتمل وإغلاق البنية */
+      try {
+        const repaired = repairTruncatedJson(m ? m[0] : s);
+        if (repaired) return JSON.parse(repaired);
+      } catch(e4){}
     }
     return null;
   }

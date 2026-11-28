@@ -1565,7 +1565,21 @@ async function aiGenerateArticle(){
         const parsedData = window.modweebAI.parseJSON(raw);
         if (typeof window.modweebNormalizeArticleSections !== 'function') throw new Error('تعذر تحميل سياسة التحقق من عناصر المقال؛ أعد تحميل الصفحة.');
         window.modweebGenLog?.stage(3, 'يجري التحقق من العناصر الإلزامية والاختيارية');
-        const data = window.modweebNormalizeArticleSections(parsedData, params);
+        let data = window.modweebNormalizeArticleSections(parsedData, params);
+        /* استجابة ناقصة أو غير قابلة للتحليل: محاولة إصلاح تلقائية واحدة قبل إظهار الفشل. */
+        if (!data || !Array.isArray(data.sections) || data.sections.length === 0) {
+            window.modweebGenLog?.stage(3, 'الاستجابة غير مكتملة؛ إعادة محاولة تلقائية مختصرة');
+            const retryRaw = await window.modweebAI.call({
+                systemPrompt: systemPrompt + '\nأولوية قصوى: يجب أن يبقى JSON مكتملاً وقابلاً للتحليل؛ اختصر الفقرات قبل أن تقطع البنية.',
+                userPrompt: userPrompt + '\n\n[إعادة محاولة] استجابتك السابقة لم تكن JSON مكتملاً أو لم تحتوِ أقساماً صالحة. أخرج الآن JSON صالحاً ومكتملاً فقط بنفس المخطط، بفقرات أقصر قليلاً، وأغلق كل الأقواس والاقتباسات.',
+                maxTokens: 8192,
+                temperature: 0.5,
+                jsonMode: true
+            });
+            const retryParsed = window.modweebAI.parseJSON(retryRaw);
+            if (!retryParsed) throw new Error('استجابة النموذج ليست JSON صالحاً (غير مكتملة أو مقطوعة) بعد إعادة المحاولة');
+            data = window.modweebNormalizeArticleSections(retryParsed, params);
+        }
         if (!data || !Array.isArray(data.sections) || data.sections.length === 0) throw new Error('لم يُرجع المزود أقسام مقال صالحة؛ جرّب نموذجاً آخر أو قلّل حجم المقال');
         data.mainKeyword = params.mainKeyword;
         const videoId = params.hasYoutube && typeof window.modweebExtractYoutubeId === 'function'
@@ -2997,6 +3011,21 @@ function openPublishedUrl(){
     }
 }
 
+async function resolveBloggerId(token, raw){
+    const match = String(raw || '').match(/(\d{8,25})/);
+    if (match) return { id: match[1] };
+    try {
+        const url = 'https://www.googleapis.com/blogger/v3/users/self/blogs' + (BLOGGER_CONFIG.API_KEY ? '?key=' + encodeURIComponent(BLOGGER_CONFIG.API_KEY) : '');
+        const r = await fetch(url, { headers: { 'Authorization': 'Bearer ' + token } });
+        if (r.ok) {
+            const data = await r.json();
+            const blogs = (data.items || []).filter(blog => blog && blog.id);
+            if (blogs.length === 1) return { id: String(blogs[0].id), auto: true, name: blogs[0].name };
+            if (blogs.length > 1) return { error: 'حسابك يملك أكثر من مدونة؛ اختر واحدة والصق رقمها في حقل Blog ID: ' + blogs.map(blog => (blog.name || 'بدون اسم') + ' — ' + blog.id).join(' | ') };
+        }
+    } catch(e){}
+    return { error: 'Blog ID غير صالح. افتح إعدادات Blogger وأدخل رقم المدونة (أرقام فقط) أو امنح الصلاحية الكافية لاكتشاف المدونة تلقائياً.' };
+}
 function buildBloggerPostPayload({blogId, postType, title, labels, content}){
     const isPage = postType === 'page';
     const articleContent = String(content || '');
@@ -3027,6 +3056,7 @@ async function publishToBlogger(retry){
     /* اقبل رابط المدونة أو معرفًا رقميًا فقط */
     const idMatch = String(blogId || '').match(/(\d{8,})/);
     if (idMatch) blogId = idMatch[1];
+
     const postType = (document.getElementById('bloggerPostType')||{}).value || 'post';
     const title = (document.getElementById('bloggerPostTitle')||{}).value?.trim() || '';
     const labels = (document.getElementById('bloggerPostLabels')||{}).value?.trim() || '';
@@ -3039,6 +3069,10 @@ async function publishToBlogger(retry){
     try {
         const token = await getValidAccessToken();
         if (!token) throw new Error(lastBloggerAuthError || 'تعذر الحصول على صلاحية صالحة.');
+        const resolvedBlog = await resolveBloggerId(token, blogId);
+        if (resolvedBlog.error) { showFailurePopup(resolvedBlog.error); return; }
+        blogId = resolvedBlog.id;
+        if (resolvedBlog.auto) modweebShowStatus('تم اكتشاف مدونتك تلقائياً: ' + (resolvedBlog.name || blogId), 3500);
         const resource = postType === 'page' ? 'pages' : 'posts';
         const postData = buildBloggerPostPayload({blogId, postType, title, labels, content: modweebArticleHTML});
         const apiUrl = new URL(`https://www.googleapis.com/blogger/v3/blogs/${encodeURIComponent(blogId)}/${resource}/`);
@@ -3048,8 +3082,19 @@ async function publishToBlogger(retry){
             if (await refreshAccessToken()) { if (publishBtn){publishBtn.innerHTML=origHTML;publishBtn.disabled=false;} return await publishToBlogger(1); }
             throw new Error(lastBloggerAuthError || 'فشل تجديد الصلاحية.');
         }
-        const result = await r.json();
-        if (!r.ok) {
+        let result = await r.json();
+        let ok = r.ok;
+        if (!ok && r.status === 400 && postData.labels && postData.labels.length) {
+            /* بعض المدونات ترفض وسوماً معينة؛ نعيد مرة واحدة بلا وسوم لتحديد السبب. */
+            console.warn('[Blogger] 400 مع الوسوم؛ إعادة المحاولة بلا وسوم.', postData.labels, result?.error);
+            const retryData = { title: postData.title, content: postData.content };
+            const r2 = await fetch(apiUrl.toString(), { method: 'POST', headers: {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'}, body: JSON.stringify(retryData) });
+            if (r2.ok) { result = await r2.json(); ok = true; }
+        }
+        if (!ok && r.status === 400) {
+            console.warn('[Blogger] 400 تفاصيل:', { blogId, postType, titleLength: postData.title.length, contentLength: postData.content.length, labels: postData.labels, error: result?.error });
+        }
+        if (!ok) {
             const det = result.error?.errors?.map(x => (x.reason ? x.reason + ': ' : '') + (x.message || '')).filter(Boolean).join(' — ');
             throw new Error((result.error?.message || 'خطأ ' + r.status) + (det ? ' (' + det + ')' : '') + (r.status === 400 ? ' — تحقق من Blog ID في الإعدادات ومن صلاحية مفتاح API.' : ''));
         }
@@ -3170,7 +3215,15 @@ if (cr && !cr.value.trim()) {
         if (target.closest('#blocksContainer, #unifiedCodeEditor')) window.modweebArticleDirty = true;
     }, true);
     window.modweebCleanupAfterPublish = function(){
-        try { localStorage.removeItem('modweebBloggerDraft'); } catch(e){}
+        /* نبقي Blog ID محفوظاً لأنه إعداد ثابت، ونمسح فقط بيانات المقال المؤقتة. */
+        try {
+            const draft = JSON.parse(localStorage.getItem('modweebBloggerDraft') || '{}') || {};
+            const keep = {};
+            if (draft.blogId) keep.blogId = draft.blogId;
+            if (draft.postType) keep.postType = draft.postType;
+            if (Object.keys(keep).length) localStorage.setItem('modweebBloggerDraft', JSON.stringify(keep));
+            else localStorage.removeItem('modweebBloggerDraft');
+        } catch(e){}
         ['bloggerPostTitle','bloggerPostSlug','bloggerPostLabels','bloggerMetaDescription'].forEach(function(id){
             const el = document.getElementById(id);
             if (el) el.value = '';

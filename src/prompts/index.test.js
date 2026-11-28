@@ -42,7 +42,7 @@ describe('article prompt guidance', () => {
     expect(systemPrompt).toContain('H1');
     expect(systemPrompt).toContain('H2');
     expect(systemPrompt).toContain('H5 وH6 نادران');
-    expect(systemPrompt).toContain('9–12 عناوين H2 موضوعية');
+    expect(systemPrompt).toContain('7–9 عناوين H2 موضوعية');
     expect(prompts.article({ topic: 'موضوع', size: 'xs' }).systemPrompt).toContain('4–6 عناوين H2');
     expect(prompts.article({ topic: 'موضوع', size: 'sm' }).systemPrompt).toContain('6–9 عناوين H2');
     expect(prompts.article({ topic: 'موضوع', size: 'lg' }).systemPrompt).toContain('12–16 عناوين H2');
@@ -50,7 +50,7 @@ describe('article prompt guidance', () => {
 
   it('uses the selected UI word range and asks for the complete article, not a short outline', () => {
     const { systemPrompt, userPrompt } = prompts.article({ topic: 'موضوع', size: 'md' });
-    expect(systemPrompt).toContain('1500-2400 كلمة');
+    expect(systemPrompt).toContain('1400-2200 كلمة');
     expect(systemPrompt).toContain('شرح وافٍ من 4–6 جمل');
     expect(systemPrompt).toContain('لا تتوقف بعد مقدمة أو بضعة أسطر');
     expect(userPrompt).toContain('لا تتوقف عند المقدمة');
