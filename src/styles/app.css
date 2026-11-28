@@ -1800,6 +1800,83 @@ html[lang="en"] .ai-bottom-sheet :is(input, textarea)[dir="auto"]:placeholder-sh
 .gen-log-row span:first-child{color:var(--notifC);min-width:74px;flex-shrink:0}
 .gen-log-row span:last-child{color:var(--bodyC);min-width:0;overflow-wrap:anywhere;word-break:break-word}
 
+/* Keep closed generation-log disclosures readable inside the scrolling sheet. */
+html body #generationLogSheet > #generationLogBody {
+  display: flex;
+  flex: 1 1 auto !important;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  padding: 10px 14px 14px !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
+html body #generationLogBody > .gen-log-item {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 74px;
+  margin: 0;
+  border-radius: 12px;
+}
+html body #generationLogBody > .gen-log-item > summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 22px;
+  grid-template-areas: "title badge toggle" "meta meta toggle";
+  align-items: center;
+  gap: 5px 9px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 72px;
+  height: auto;
+  padding: 10px 12px;
+  text-align: start;
+  cursor: pointer;
+  list-style: none;
+}
+html body #generationLogBody > .gen-log-item > summary::after {
+  content: "+";
+  grid-area: toggle;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--contentL);
+  border-radius: 50%;
+  color: var(--linkC);
+  font-size: 15px;
+  line-height: 1;
+}
+html body #generationLogBody > .gen-log-item[open] > summary::after { content: "−"; }
+html body #generationLogBody .gen-log-title {
+  grid-area: title;
+  min-width: 0;
+  text-align: start;
+  line-height: 1.5;
+}
+html body #generationLogBody .gen-log-badge {
+  grid-area: badge;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 22px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: .65rem;
+  line-height: 1.2;
+}
+html body #generationLogBody .gen-log-meta {
+  grid-area: meta;
+  min-width: 0;
+  text-align: start;
+  font-size: .65rem;
+  line-height: 1.5;
+}
+
 /* ===== SEO analysis detail ===== */
 .seo-check-item{align-items:flex-start!important}
 .seo-check-body,.seo-tip-body{display:flex;flex-direction:column;gap:2px;min-width:0}

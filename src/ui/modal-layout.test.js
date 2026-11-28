@@ -100,6 +100,13 @@ describe('modal navigation and compact footer regressions', () => {
     expect(css).toContain('html body #aiPopup #aiGeneratePanel #aiCustomRequest { min-height: 72px;');
     expect(css).toContain('grid-template-columns:repeat(4,minmax(0,1fr));gap:6px');
   });
+  it('prevents closed generation-log cards from shrinking and preserves title, badge and metadata rows', () => {
+    expect(css).toContain('html body #generationLogBody > .gen-log-item');
+    expect(css).toContain('flex: 0 0 auto;');
+    expect(css).toContain('min-height: 74px;');
+    expect(css).toContain('grid-template-areas: "title badge toggle" "meta meta toggle";');
+    expect(css).toContain('html body #generationLogBody > .gen-log-item[open] > summary::after');
+  });
   it('keeps the SEO footer and navigation within the SEO modal div stack', () => {
     const markup = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
       .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
