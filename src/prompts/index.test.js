@@ -43,9 +43,9 @@ describe('article prompt guidance', () => {
     expect(systemPrompt).toContain('H2');
     expect(systemPrompt).toContain('H5 وH6 نادران');
     expect(systemPrompt).toContain('7–9 عناوين H2 موضوعية');
-    expect(prompts.article({ topic: 'موضوع', size: 'xs' }).systemPrompt).toContain('4–6 عناوين H2');
-    expect(prompts.article({ topic: 'موضوع', size: 'sm' }).systemPrompt).toContain('6–9 عناوين H2');
-    expect(prompts.article({ topic: 'موضوع', size: 'lg' }).systemPrompt).toContain('12–16 عناوين H2');
+    expect(prompts.article({ topic: 'موضوع', size: 'xs' }).systemPrompt).toContain('4–5 عناوين H2');
+    expect(prompts.article({ topic: 'موضوع', size: 'sm' }).systemPrompt).toContain('5–7 عناوين H2');
+    expect(prompts.article({ topic: 'موضوع', size: 'lg' }).systemPrompt).toContain('9–12 عناوين H2');
   });
 
   it('uses the selected UI word range and asks for the complete article, not a short outline', () => {
@@ -56,7 +56,7 @@ describe('article prompt guidance', () => {
     expect(userPrompt).toContain('لا تتوقف عند المقدمة');
     expect(prompts.article({ topic: 'موضوع', size: 'xs' }).systemPrompt).toContain('600-900 كلمة');
     expect(prompts.article({ topic: 'موضوع', size: 'sm' }).systemPrompt).toContain('900-1500 كلمة');
-    expect(prompts.article({ topic: 'موضوع', size: 'lg' }).systemPrompt).toContain('2400-3600 كلمة');
+    expect(prompts.article({ topic: 'موضوع', size: 'lg' }).systemPrompt).toContain('2200-3200 كلمة');
   });
 
   it('keeps H3/H4 and optional content elements conditional while requiring the legacy FAQ/accordion structure', () => {

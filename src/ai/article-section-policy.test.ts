@@ -276,6 +276,19 @@ describe('normalizeArticleSections', () => {
     expect(result?.sections[1]).not.toHaveProperty('quoteAuthor');
   });
 
+  it('accepts common section type aliases from providers', () => {
+    const result = normalizeArticleSections({
+      sections: [
+        { type: 'h1', content: 'عنوان' },
+        { type: 'h2', content: 'قسم' },
+        { type: 'text', content: 'فقرة' },
+        { type: 'quote', content: 'اقتباس' },
+      ],
+    }, { hasQuotes: true });
+    expect(result?.sections.map((section) => section.type)).toEqual(['heading', 'heading', 'paragraph', 'blockquote']);
+    expect(result?.sections[1].headingLevel).toBe('h2');
+  });
+
   it('returns null for a malformed top-level response', () => {
     expect(normalizeArticleSections(null)).toBeNull();
     expect(normalizeArticleSections({ sections: 'not-an-array' })).toBeNull();

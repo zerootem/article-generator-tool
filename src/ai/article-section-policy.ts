@@ -327,16 +327,38 @@ function copyKnownFields(section: RecordValue, type: string, urls: Set<string>, 
   return result;
 }
 
+/** أسماء شائعة يخرجها بعض النماذج بدل أسماء الأنواع المعتمدة. */
+const SECTION_TYPE_ALIASES: Record<string, string> = {
+  h1: 'heading', h2: 'heading', h3: 'heading', h4: 'heading', h5: 'heading', h6: 'heading',
+  title: 'heading', header: 'heading', subheading: 'heading',
+  text: 'paragraph', p: 'paragraph', body: 'paragraph',
+  quote: 'blockquote', quotation: 'blockquote',
+  bullets: 'list', ul: 'list', ol: 'list', orderedlist: 'list', unorderedlist: 'list',
+  faqsection: 'faq', questions: 'faq',
+  notes: 'note', tip: 'note',
+  callout: 'alert', warning: 'alert',
+  codeblock: 'code', pre: 'code',
+  points: 'keyPoints', keypoints: 'keyPoints', highlights: 'keyPoints',
+  toclist: 'toc', tableofcontents: 'toc',
+};
+
 /** Strip unrequested or unsupported article blocks after any provider returns JSON. */
 export function normalizeArticleSections(data: unknown, options: ArticleSectionPolicyOptions = {}): NormalizedArticleOutput | null {
   if (!isRecord(data) || !Array.isArray(data.sections)) return null;
   const urls = userUrls(options);
   const allowed = allowedSectionTypes(options, urls);
   const sections = data.sections.flatMap((candidate) => {
-    if (!isRecord(candidate) || typeof candidate.type !== 'string' || !SECTION_FIELDS[candidate.type]) return [];
-    const isRequiredOpeningNote = candidate.type === 'note' && candidate.content === REQUIRED_OPENING_NOTE;
-    if (!allowed.has(candidate.type) && !isRequiredOpeningNote) return [];
-    const section = copyKnownFields(candidate, candidate.type, urls, options);
+    if (!isRecord(candidate) || typeof candidate.type !== 'string') return [];
+    const originalType = candidate.type.trim();
+    const rawType = originalType.toLocaleLowerCase();
+    const alias = SECTION_FIELDS[originalType] ? originalType : (SECTION_TYPE_ALIASES[rawType] || rawType);
+    const type = SECTION_FIELDS[alias] ? alias : '';
+    if (!type) return [];
+    const normalized: RecordValue = { ...candidate, type };
+    if (type === 'heading' && !normalized.headingLevel && /^h[1-6]$/.test(rawType)) normalized.headingLevel = rawType;
+    const isRequiredOpeningNote = type === 'note' && normalized.content === REQUIRED_OPENING_NOTE;
+    if (!allowed.has(type) && !isRequiredOpeningNote) return [];
+    const section = copyKnownFields(normalized, type, urls, options);
     return section ? [section] : [];
   });
   const title = text(data.title) || '';
