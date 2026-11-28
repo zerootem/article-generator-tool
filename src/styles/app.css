@@ -1550,14 +1550,19 @@ html body #unifiedElementSheet .modweeb-flex:has(> .icon-only) {
   align-items: flex-start;
 }
 html body #unifiedElementSheet .modweeb-flex:has(> .icon-only) > :not(.icon-only) { flex: 1 1 0; min-width: 0; }
-html body #smartAssistantSheet :is(.writing-mode-grid, .improve-actions-grid),
-html body #aiPopup .writing-mode-grid {
-  display: flex;
-  flex-wrap: wrap;
+html body :is(#smartAssistantSheet, #aiPopup) .writing-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+  margin: 0;
+}
+html body #smartAssistantSheet .improve-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
   margin: 0;
 }
-html body .ai-bottom-sheet[id] :is(.writing-mode-btn, .improve-action-btn) {
+html body .ai-bottom-sheet[id] .improve-action-btn {
   display: inline-flex;
   flex-direction: row;
   align-items: center;
@@ -1571,7 +1576,64 @@ html body .ai-bottom-sheet[id] :is(.writing-mode-btn, .improve-action-btn) {
   border-radius: 7px;
   white-space: nowrap;
 }
+html body .ai-bottom-sheet[id] .writing-mode-btn {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  height: auto;
+  padding: 5px 4px;
+  font-size: 11px;
+  line-height: 1.3;
+  gap: 5px;
+  border-radius: 9px;
+  white-space: normal;
+  text-align: center;
+}
 html body .ai-bottom-sheet[id] :is(.writing-mode-btn, .improve-action-btn) svg { width: 14px; height: 14px; flex: 0 0 14px; }
+html body #aiPopup #aiGeneratePanel .ai-form-section-content { gap: 10px; }
+html body #aiPopup #aiGeneratePanel .ai-form-section .sheet-field > label {
+  margin-bottom: 5px;
+  color: var(--bodyC);
+  font-size: 12px !important;
+  font-weight: 650;
+  line-height: 1.45;
+}
+html body #aiPopup #aiGeneratePanel .ai-form-section .sheet-field input,
+html body #aiPopup #aiGeneratePanel .ai-form-section .sheet-field textarea {
+  min-height: 40px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  font-size: 13px;
+  transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease;
+}
+html body #aiPopup #aiGeneratePanel .ai-form-section .sheet-field input:focus,
+html body #aiPopup #aiGeneratePanel .ai-form-section .sheet-field textarea:focus {
+  border-color: var(--linkC);
+  outline: 0;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--linkC) 16%, transparent);
+}
+html body #aiPopup #aiGeneratePanel #aiCustomRequest { min-height: 72px; line-height: 1.6; }
+html body #aiPopup #aiGeneratePanel .sheet-field:has(#aiMainKeyword) > div,
+html body #aiPopup #aiGeneratePanel .sheet-field:has(#aiTopic) > div,
+html body #aiPopup #aiGeneratePanel .sheet-field:has(#aiKeywords) > div { gap: 8px !important; }
+html body #aiPopup #aiGeneratePanel .sheet-field:has(#aiMainKeyword) .icon-only-btn,
+html body #aiPopup #aiGeneratePanel .sheet-field:has(#aiTopic) .icon-only-btn,
+html body #aiPopup #aiGeneratePanel .sheet-field:has(#aiKeywords) .icon-only-btn {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  flex: 0 0 38px;
+  border-radius: 11px;
+  background: var(--contentBa);
+}
+html body #aiPopup #aiGeneratePanel .writing-mode-btn:focus-visible {
+  outline: 2px solid var(--linkC);
+  outline-offset: 2px;
+}
 html body #smartAssistantSheet .smart-chips { gap: 6px; margin: 0; }
 html body #smartAssistantSheet .smart-chip { min-height: 28px; padding: 4px 9px; font-size: 11px; }
 html body #seoAssistantSheet .seo-tab-btn { min-height: 32px; font-size: 11px; padding: 5px 8px; }
@@ -1752,8 +1814,10 @@ html[lang="en"] .ai-bottom-sheet :is(input, textarea)[dir="auto"]:placeholder-sh
 [data-after]::after{content:attr(data-after);margin-right:.35em;color:var(--linkC)}
 
 @media (max-width:520px){
-  .writing-mode-grid,.improve-actions-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-  .writing-mode-btn,.improve-action-btn{min-height:46px;flex-direction:row;justify-content:flex-start;padding:7px 10px;text-align:start}
+  html body :is(#smartAssistantSheet, #aiPopup) .writing-mode-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  html body #smartAssistantSheet .improve-actions-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  html body .ai-bottom-sheet[id] .writing-mode-btn{min-height:40px;padding:5px 3px;font-size:10.5px;gap:4px}
+  html body .ai-bottom-sheet[id] .improve-action-btn{min-height:46px;flex-direction:row;justify-content:flex-start;padding:7px 10px;text-align:start}
   .writing-mode-btn svg,.improve-action-btn svg{flex:0 0 16px}
   .mw-gen-toast-host{right:10px;left:10px;max-width:none;bottom:calc(12px + env(safe-area-inset-bottom,0px))}
   .mw-gen-float{bottom:calc(12px + env(safe-area-inset-bottom,0px));padding:8px 12px;font-size:.68rem}

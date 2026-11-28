@@ -92,6 +92,14 @@ describe('modal navigation and compact footer regressions', () => {
     expect(css).toContain('padding-inline: 9px !important;');
     expect(css).not.toMatch(/details\s+\*\s*\{\s*border:\s*0/);
   });
+  it('keeps writing modes in equal columns and gives topic inputs a consistent focus treatment', () => {
+    expect(css).toContain('html body :is(#smartAssistantSheet, #aiPopup) .writing-mode-grid');
+    expect(css).toContain('grid-template-columns: repeat(4, minmax(0, 1fr));');
+    expect(css).toContain('html body .ai-bottom-sheet[id] .writing-mode-btn');
+    expect(css).toContain('html body #aiPopup #aiGeneratePanel .ai-form-section .sheet-field input:focus');
+    expect(css).toContain('html body #aiPopup #aiGeneratePanel #aiCustomRequest { min-height: 72px;');
+    expect(css).toContain('grid-template-columns:repeat(4,minmax(0,1fr));gap:6px');
+  });
   it('keeps the SEO footer and navigation within the SEO modal div stack', () => {
     const markup = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
       .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
