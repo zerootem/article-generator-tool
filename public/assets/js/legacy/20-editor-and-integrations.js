@@ -843,6 +843,18 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); window.saveToLocalStorage(); }
 });
 
+const toggleSpoiler = target => {
+  const spoiler = target && target.closest && target.closest('#unifiedPreview .pS .spoiler[role="button"]');
+  if (!spoiler) return false;
+  const revealed = spoiler.classList.toggle('revealed');
+  spoiler.setAttribute('aria-expanded', String(revealed));
+  return true;
+};
+document.addEventListener('click', e => { toggleSpoiler(e.target); });
+document.addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && toggleSpoiler(e.target)) e.preventDefault();
+});
+
 /* إغلاق عند تغيير حجم النافذة */
 window.addEventListener('resize', closeMenus);
 

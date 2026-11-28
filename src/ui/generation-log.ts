@@ -49,6 +49,10 @@ const byId = (id: string): HTMLElement | null => document.getElementById(id);
 const fmtDate = (time: number): string => {
   try { return new Date(time).toLocaleString('ar', { dateStyle: 'short', timeStyle: 'short' }); } catch { return new Date(time).toISOString(); }
 };
+const fmtDuration = (start: number, end: number): string => {
+  const seconds = Math.max(0, Math.round((end - start) / 1000));
+  return seconds < 60 ? `${seconds} ثانية` : `${Math.floor(seconds / 60)} د ${seconds % 60} ث`;
+};
 
 let state: GenState = readJSON<GenState>(STATE_KEY, { status: 'idle', topic: '', stages: [], stageIndex: 0, percent: 0, startedAt: 0 });
 let entries: GenEntry[] = readJSON<GenEntry[]>(LOG_KEY, []);
@@ -96,6 +100,7 @@ function ensureSheet(): void {
     <div class="sheet-header">
       <h3>سجل عمليات التوليد</h3>
       <div class="sheet-head-actions">
+        <button type="button" class="sheet-icon-button" id="generationLogBack" aria-label="العودة إلى نافذة الذكاء الاصطناعي" title="رجوع"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/><path d="M9 12h12"/></svg></button>
         <button type="button" class="sheet-icon-button" id="generationLogClear" aria-label="مسح السجل" title="مسح السجل"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m6 6 1 14h10l1-14"/></svg></button>
         <button type="button" class="sheet-close-btn" onclick="closeSheet('generationLogSheet')" aria-label="إغلاق"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
@@ -104,6 +109,11 @@ function ensureSheet(): void {
     <div class="sheet-footer"><button type="button" class="modweeb-gen-btn" onclick="closeSheet('generationLogSheet')">إغلاق</button></div>`;
   document.body.appendChild(sheet);
   sheet.querySelector('#generationLogClear')?.addEventListener('click', () => clearLog());
+  sheet.querySelector('#generationLogBack')?.addEventListener('click', () => {
+    (window as any).closeSheet?.('generationLogSheet');
+    const openAI = (window as any).openAIPopup || (window as any).openSmartAssistant;
+    if (typeof openAI === 'function') openAI();
+  });
 }
 
 function renderLog(): void {
@@ -127,15 +137,17 @@ function renderLog(): void {
     const title = document.createElement('span');
     title.className = 'gen-log-title';
     title.textContent = entry.topic || 'بدون موضوع';
+    title.dir = 'auto';
     const meta = document.createElement('span');
     meta.className = 'gen-log-meta';
-    meta.textContent = `${fmtDate(entry.startedAt)} · توقف عند: ${entry.stageLabel || 'بداية التوليد'} (${entry.percent}%)`;
+    meta.textContent = `${fmtDate(entry.startedAt)} · ${entry.stageLabel || 'بداية التوليد'} · ${entry.percent}%`;
     summary.append(badge, title, meta);
     const details = document.createElement('div');
     details.className = 'gen-log-details';
     const rows: Array<[string, string]> = [
       ['الحالة', entry.status === 'success' ? 'اكتمل التوليد بنجاح' : 'فشل التوليد'],
       ['الوقت', fmtDate(entry.startedAt)],
+      ...(entry.endedAt ? [['المدة', fmtDuration(entry.startedAt, entry.endedAt)] as [string, string]] : []),
       ['المرحلة', `${entry.stageLabel || '—'} (${entry.percent}%)`],
       ['السبب', entry.message || '—'],
       ['المعالجة', entry.hint || '—'],
@@ -149,6 +161,7 @@ function renderLog(): void {
       key.textContent = label;
       const val = document.createElement('span');
       val.textContent = value;
+      val.dir = 'auto';
       row.append(key, val);
       details.appendChild(row);
     });

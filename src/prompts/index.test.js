@@ -59,10 +59,11 @@ describe('article prompt guidance', () => {
     expect(prompts.article({ topic: 'موضوع', size: 'lg' }).systemPrompt).toContain('2200-3200 كلمة');
   });
 
-  it('keeps H3/H4 and optional content elements conditional while requiring the legacy FAQ/accordion structure', () => {
+  it('keeps H3, FAQ, conclusion, and accordion requirements independent of optional UI toggles', () => {
     const { systemPrompt } = prompts.article({ topic: 'موضوع' });
-    expect(systemPrompt).toContain('يسمح بالعناوين H3');
-    expect(prompts.article({ topic: 'موضوع', hasH3: false }).systemPrompt).toContain('خيار H3 معطّل');
+    expect(systemPrompt).toContain('H3 إلزامي مرة واحدة على الأقل');
+    expect(prompts.article({ topic: 'موضوع', hasH3: false, hasConclusion: false }).systemPrompt).toContain('H3 إلزامي مرة واحدة على الأقل');
+    expect(prompts.article({ topic: 'موضوع', hasConclusion: false }).systemPrompt).toContain('content: "خاتمة"');
     expect(systemPrompt).toContain('المحتوى الاختياري');
     expect(systemPrompt).toContain('FAQ إلزامي حسب الهيكل');
     expect(systemPrompt).toContain('accordion واحد إلزامي في نهاية كل H2 موضوعي');
@@ -73,7 +74,7 @@ describe('article prompt guidance', () => {
     const prompt = prompts.article({ topic: 'موضوع', articleType: 'guide', hasH3: false }).systemPrompt;
     expect(prompt).toContain('heading (headingLevel: "h2", content: "الأسئلة الشائعة")');
     expect(prompt).toContain('faq (faqItems فيها 4–5');
-    expect(prompt).toContain('خيار H3 معطّل');
+    expect(prompt).toContain('H3 إلزامي مرة واحدة على الأقل');
     expect(prompts.article({ topic: 'موضوع', articleType: 'faq' }).systemPrompt).toContain('صفحة أسئلة وأجوبة مفيدة');
     const englishPrompt = prompts.article({ topic: 'topic', language: 'en' }).systemPrompt;
     expect(englishPrompt).toContain('تم إعداد هذا المقال عبر ModWeeb AI باستخدام تقنيات توليد المحتوى الحديثة مع التركيز على الوضوح والدقة.');
@@ -90,8 +91,8 @@ describe('article prompt guidance', () => {
     expect(prompt).toContain('paragraph (paragraphStyle: "dropcap")');
     expect(prompt).toContain('keyPoints إلزاماً بعد فقرتي المقدمة');
     expect(prompt).toContain('paragraph (paragraphStyle: "indent")');
-    expect(prompt).toContain('accordion (accordionType: "ac") في نهاية كل قسم H2');
-    expect(prompt).toContain('3–7 خطوات كاملة قابلة للتنفيذ');
+    expect(prompt).toContain('accordion (accordionType: "ac" أو "ac alt") في نهاية كل قسم H2');
+    expect(prompt).toContain('خطوات مرقمة مفيدة واحدة على الأقل');
     expect(prompt).toContain('content: "خاتمة"');
     expect(prompt).toContain("<p class='note'><b>ملاحظة!</b><br/>");
     expect(prompt).toContain('المصدر: ModWeeb<br>تم إعداد وتنسيق المقال عبر ModWeeb AI');
@@ -186,9 +187,9 @@ describe('article prompt guidance', () => {
     );
     expect(new Set(openingPrompts.map((prompt) => prompt.split('\n').find((line) => line.startsWith('الافتتاحية:')))).size).toBeGreaterThan(8);
     const interactive = prompts.article({ topic: 'موضوع', hasMark: true, hasBlur: true, hasAccordionVariants: true }).systemPrompt;
-    expect(interactive).toContain('استخدم <mark>...</mark> داخل الفقرات');
+    expect(interactive).toContain('استخدم <mark>...</mark> باعتدال');
     expect(interactive).toContain('accordionType:"blur"');
-    expect(interactive).toContain('نوّع عناصر التفاعل: اجعل نحو ربع');
+    expect(interactive).toContain('نوّع التفاعل: اجعل أكورديون نهاية كل H2');
   });
 
   it('supports the requested writing modes without encouraging unsupported claims', () => {

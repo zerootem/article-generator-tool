@@ -2,6 +2,49 @@ import { describe, expect, it } from 'vitest';
 import { normalizeArticleSections } from './article-section-policy';
 
 describe('normalizeArticleSections', () => {
+  it('rebuilds the required article structure when UI feature switches are disabled', () => {
+    const result = normalizeArticleSections({
+      title: 'دليل تجريبي',
+      metaDescription: 'وصف مختصر',
+      sections: [
+        { type: 'heading', content: 'قسم عملي', headingLevel: 'h2' },
+        { type: 'paragraph', content: 'شرح عملي عن الموضوع يتضمن English ومعلومة مهمة.' },
+      ],
+    }, {
+      topic: 'دليل تجريبي', language: 'ar', enforceRequiredStructure: true,
+      hasH3: false, hasLists: false, hasInstructions: false, hasQuotes: false,
+      hasNotes: false, hasAlerts: false, hasBlur: false, hasMark: false,
+      hasAccordionVariants: false, hasCode: false,
+    });
+
+    const sections = result?.sections || [];
+    const types = sections.map((section) => section.type);
+    expect(types.slice(0, 5)).toEqual(['basics', 'heading', 'note', 'paragraph', 'paragraph']);
+    expect(sections.filter((section) => section.type === 'paragraph').slice(0, 2).map((section) => section.paragraphStyle)).toEqual(['dropcap', 'normal']);
+    expect(sections.some((section) => section.type === 'heading' && section.headingLevel === 'h3')).toBe(true);
+    expect(sections.some((section) => section.type === 'blockquote' && section.quoteStyle === 's2')).toBe(true);
+    expect(sections.some((section) => section.type === 'note' || section.type === 'alert')).toBe(true);
+    expect(sections.some((section) => section.type === 'steps' && (section.steps as string[]).length >= 3)).toBe(true);
+    expect(sections.some((section) => section.type === 'list')).toBe(true);
+    expect(sections.some((section) => section.type === 'spoiler' && section.accordionType === 'blur')).toBe(true);
+    expect(sections.some((section) => section.type === 'accordion' && ['ac', 'ac alt'].includes(String(section.accordionType)))).toBe(true);
+    expect(sections.some((section) => section.type === 'faq' && (section.faqItems as unknown[]).length >= 4)).toBe(true);
+    expect(sections.some((section) => section.type === 'heading' && section.content === 'خاتمة')).toBe(true);
+    expect(sections.at(-1)?.content).toBe("<!--[ Post Reference paragraph ]--><p class='pRef'>المصدر: ModWeeb<br>تم إعداد وتنسيق المقال عبر ModWeeb AI</p>");
+    expect(sections.some((section) => section.type === 'paragraph' && String(section.content).includes('<code>English</code>'))).toBe(true);
+  });
+
+  it('preserves safe external HTTPS link styles and removes script URLs and unsafe attributes', () => {
+    const official = 'https://www.example.org/docs';
+    const result = normalizeArticleSections({ sections: [{
+      type: 'paragraph', paragraphStyle: 'normal',
+      content: `<a class='extL alt' href="${official}" onclick="alert(1)">دليل رسمي</a> <a class='extL' href="javascript:alert(1)">رابط ضار</a>`,
+    }] }, { topic: 'اختبار الروابط', enforceRequiredStructure: true });
+    const firstParagraph = result?.sections.find((section) => section.type === 'paragraph' && String(section.content).includes('دليل رسمي'));
+    expect(firstParagraph?.content).toContain(`class="extL alt" href="${official}" target="_blank" rel="nofollow noreferrer noopener"`);
+    expect(firstParagraph?.content).not.toMatch(/onclick=|javascript:/i);
+  });
+
   it('keeps required core blocks and removes invalid FAQ counts, data, media, and unknown types', () => {
     const result = normalizeArticleSections({
       title: 'عنوان',
@@ -93,7 +136,7 @@ describe('normalizeArticleSections', () => {
       type: 'table',
       tableData: [['<img src=x onerror=alert(1)>خطر</img>', `<a href="${url}" onclick="alert(1)">دليل</a>`, '<script>alert(1)</script>']],
     }] }, { hasTables: true, topic: `رابط الدليل ${url}` });
-    expect(result?.sections[0].tableData).toEqual([['خطر', `<a href="${url}" target="_blank" rel="noopener noreferrer">دليل</a>`, '']]);
+    expect(result?.sections[0].tableData).toEqual([['خطر', `<a href="${url}" target="_blank" rel="nofollow noreferrer noopener">دليل</a>`, '']]);
   });
 
   it('sanitizes raw HTML in text fields that the legacy renderer inserts directly', () => {

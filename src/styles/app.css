@@ -343,16 +343,16 @@ html.dark .modweeb-preview-content .alert.question,body.dark .modweeb-preview-co
 .ai-pill-toggle{display:inline-flex;align-items:center;gap:4px;cursor:pointer;padding:5px 11px;border:1px solid var(--contentL);border-radius:20px;font-size:.75rem;user-select:none;background:var(--contentBa);color:var(--bodyC);transition:.15s;line-height:1}
 .ai-pill-toggle input{display:none}
 .ai-pill-toggle:has(input:checked){background:var(--linkC);color:var(--white);border-color:var(--linkC)}
-.writing-mode-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:4px}
-.writing-mode-btn{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 4px;border:1.5px solid var(--contentL);border-radius:8px;background:var(--contentB);cursor:pointer;font-size:.7rem;color:var(--bodyC);transition:all .15s;text-align:center;line-height:1.3}
+.writing-mode-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-top:4px}
+.writing-mode-btn{display:flex;min-width:0;min-height:54px;width:100%;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:7px 5px;border:1.5px solid var(--contentL);border-radius:9px;background:var(--contentB);cursor:pointer;font-size:.7rem;color:var(--bodyC);transition:all .15s;text-align:center;line-height:1.3;white-space:normal;overflow-wrap:anywhere}
 .writing-mode-btn:hover{border-color:var(--linkC);color:var(--linkC)}
 .writing-mode-btn.active{border-color:var(--linkC);background:var(--linkC);color:var(--white)}
 
 /* ============================================================
    18 | تحسين النص (Improve Text)
    ============================================================ */
-.improve-actions-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}
-.improve-action-btn{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border:1px solid var(--contentL);border-radius:12px;background:var(--contentB);cursor:pointer;font-size:.7rem;color:var(--bodyC);transition:all .15s;text-align:center}
+.improve-actions-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-bottom:10px}
+.improve-action-btn{display:flex;min-width:0;min-height:54px;width:100%;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:7px 5px;border:1px solid var(--contentL);border-radius:9px;background:var(--contentB);cursor:pointer;font-size:.7rem;color:var(--bodyC);transition:all .15s;text-align:center;line-height:1.3;white-space:normal;overflow-wrap:anywhere}
 .improve-action-btn:hover{border-color:var(--linkC);color:var(--linkC)}
 .improve-action-btn.active{border-color:var(--linkC);background:var(--linkC);color:var(--white)}
 .improve-result-box{background:var(--contentBa);border:1px solid var(--contentL);border-radius:8px;padding:12px;font-size:.82rem;line-height:1.7;min-height:80px;max-height:200px;overflow-y:auto;white-space:pre-wrap;}
@@ -1725,16 +1725,18 @@ html[lang="en"] .ai-bottom-sheet :is(input, textarea)[dir="auto"]:placeholder-sh
 
 .gen-log-empty{font-size:.72rem;color:var(--notifC);text-align:center;padding:24px 10px;line-height:1.7}
 .gen-log-item{border:1px solid var(--contentL);border-radius:10px;background:var(--contentB);margin-bottom:8px;overflow:hidden}
-.gen-log-item summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 10px;cursor:pointer;list-style:none}
+.gen-log-item.success{border-inline-start:3px solid var(--success,#16a34a)}
+.gen-log-item.fail{border-inline-start:3px solid var(--danger,#ef4444)}
+.gen-log-item summary{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:5px 8px;padding:10px;cursor:pointer;list-style:none}
 .gen-log-item summary::-webkit-details-marker{display:none}
 .gen-log-badge{font-size:.6rem;font-weight:700;padding:1px 7px;border-radius:99px;color:#fff;background:var(--success,#16a34a);white-space:nowrap}
 .gen-log-item.fail .gen-log-badge{background:var(--danger,#ef4444)}
-.gen-log-title{font-size:.72rem;font-weight:700;color:var(--bodyC);flex:1;min-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.gen-log-meta{font-size:.62rem;color:var(--notifC);white-space:nowrap}
-.gen-log-details{border-top:1px dashed var(--contentL);padding:8px 10px;display:flex;flex-direction:column;gap:5px}
-.gen-log-row{display:flex;gap:8px;font-size:.65rem;line-height:1.6}
+.gen-log-title{font-size:.75rem;font-weight:700;color:var(--bodyC);min-width:0;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow-wrap:anywhere;line-height:1.45}
+.gen-log-meta{grid-column:1/-1;font-size:.62rem;color:var(--notifC);white-space:normal;line-height:1.5;overflow-wrap:anywhere}
+.gen-log-details{border-top:1px dashed var(--contentL);padding:9px 10px;background:var(--contentBa);display:flex;flex-direction:column;gap:6px}
+.gen-log-row{display:grid;grid-template-columns:minmax(66px,auto) minmax(0,1fr);align-items:start;gap:8px;font-size:.67rem;line-height:1.6}
 .gen-log-row span:first-child{color:var(--notifC);min-width:74px;flex-shrink:0}
-.gen-log-row span:last-child{color:var(--bodyC);word-break:break-word}
+.gen-log-row span:last-child{color:var(--bodyC);min-width:0;overflow-wrap:anywhere;word-break:break-word}
 
 /* ===== SEO analysis detail ===== */
 .seo-check-item{align-items:flex-start!important}
@@ -1750,6 +1752,9 @@ html[lang="en"] .ai-bottom-sheet :is(input, textarea)[dir="auto"]:placeholder-sh
 [data-after]::after{content:attr(data-after);margin-right:.35em;color:var(--linkC)}
 
 @media (max-width:520px){
+  .writing-mode-grid,.improve-actions-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .writing-mode-btn,.improve-action-btn{min-height:46px;flex-direction:row;justify-content:flex-start;padding:7px 10px;text-align:start}
+  .writing-mode-btn svg,.improve-action-btn svg{flex:0 0 16px}
   .mw-gen-toast-host{right:10px;left:10px;max-width:none;bottom:calc(12px + env(safe-area-inset-bottom,0px))}
   .mw-gen-float{bottom:calc(12px + env(safe-area-inset-bottom,0px));padding:8px 12px;font-size:.68rem}
   .ai-progress-stage{font-size:.58rem}

@@ -6,12 +6,17 @@ function buildArticlePrompt(params = {}) {
     tone = 'professional', size = 'md', language = 'ar', country = 'ar',
     pov = 'neutral', readingEase = 'easy',
     articleType = 'guide', opening = 'brief',
-    hasConclusion = true, hasTables = false, hasH3 = true, hasH4 = true, hasLists = true,
-    hasItalics = false, hasQuotes = true, hasKeyPoints = true,
-    hasInstructions = false, hasBold = true,
-    hasNotes = false, hasAlerts = false, hasBlur = false, hasMark = false, hasAccordionVariants = false, hasCode = false,
+    hasConclusion: _hasConclusion = true, hasTables = false, hasH3: _hasH3 = true, hasH4 = true, hasLists: _hasLists = true,
+    hasItalics: _hasItalics = false, hasQuotes: _hasQuotes = true, hasKeyPoints = true,
+    hasInstructions: _hasInstructions = false, hasBold: _hasBold = true,
+    hasNotes: _hasNotes = false, hasAlerts: _hasAlerts = false, hasBlur: _hasBlur = false, hasMark: _hasMark = false, hasAccordionVariants: _hasAccordionVariants = false, hasCode: _hasCode = false,
     hasImages = false, hasYoutube = false, youtubeReference = ''
   } = params;
+
+  // These elements are part of the article contract, not optional UI preferences.
+  const hasConclusion = true, hasH3 = true, hasLists = true, hasItalics = true, hasQuotes = true;
+  const hasInstructions = true, hasBold = true, hasNotes = true, hasAlerts = true;
+  const hasBlur = true, hasMark = true, hasAccordionVariants = true, hasCode = true;
 
   const writingModeGuide = WRITING_MODE_MAP[writingMode] || WRITING_MODE_MAP.default;
   const langInstruction = language === 'ar'
@@ -33,39 +38,26 @@ function buildArticlePrompt(params = {}) {
   if (hasLists) preferences.push('أدرج 2–3 عناصر list في مواضع تناسب عناصر متوازية، ونوّع listStyle بين default وs1.');
   if (hasBold) preferences.push('استخدم <b>...</b> داخل الفقرات 6–12 مرة لإبراز مصطلحات وخلاصات مفيدة.');
   if (hasItalics) preferences.push('استخدم <em>...</em> داخل الفقرات 3–6 مرات لعناوين أعمال أو مصطلحات أجنبية أو تشديد حقيقي.');
-  if (hasQuotes) preferences.push('أدرج 2–3 عناصر blockquote بنمط s1 أو s2: حكمة أو خلاصة عامة غير منسوبة. لا تنسب الاقتباس إلى شخص أو جهة إلا إذا ورد النص والنسبة في مدخلات المستخدم حرفياً.');
+  if (hasQuotes) preferences.push('أدرج عنصر blockquote واحداً على الأقل لكل قسم H2 بنمط s2، كخلاصة موجزة مستنبطة من شرح القسم؛ لا تنسب الاقتباس إلى شخص أو جهة.');
   if (hasKeyPoints) preferences.push('أضف keyPoints إلزاماً بعد فقرتي المقدمة مباشرة، في 5–6 محاور موجزة، من دون تكرار متن المقال.');
-  if (hasInstructions) preferences.push('أدرج steps عملية (3–7 خطوات) في كل قسم H2 يشرح إجراءً متسلسلاً حقيقياً مباشرة بعد الفقرة indent؛ لا تستخدمها للموضوعات الوصفية.');
+  if (hasInstructions) preferences.push('أدرج كتلة steps واحدة على الأقل من 3–5 خطوات مفيدة للمقال؛ استخدمها لكل إجراء متسلسل حقيقي، ولا تصطنع خطوات إجرائية لموضوع وصفي.');
   if (hasTables) preferences.push('أدرج 1–2 جداول table في مواضع المقارنة أو البيانات المفيدة، ولا تختلق قيماً لملء خلاياه.');
   if (hasImages) preferences.push('أدرج 1–2 عناصر image فقط عند وجود روابط صور HTTP(S) قدمها المستخدم حرفياً، مع alt دقيق؛ لا تنشئ رابطاً أو عنصراً نائباً.');
-  if (hasNotes) preferences.push('أدرج 2–4 عناصر note اختيارية (noteStyle بين info وwarning وquestion)، دون تكرار ملاحظة البداية الإلزامية.');
-  if (hasAlerts) preferences.push('أدرج 2–3 عناصر alert بأنماط alertStyle مختلفة لتحذير أو معلومة تستدعي إبرازاً؛ لا تحوّل كل فقرة إلى تنبيه.');
-  if (hasBlur) preferences.push('أدرج 1–2 عناصر spoiler مع accordionType:"blur" لمعلومة اختيارية مناسبة كإجابة أو حرق (spoilerBlurText نص ظاهر)، ولا تخفِ المعلومة الأساسية.');
-  if (hasMark) preferences.push('استخدم <mark>...</mark> داخل الفقرات 4–8 مرات لإبراز عبارات قصيرة ذات قيمة، وأضف 1–2 عنصر mark مستقل بتنويع markClass (red وblue وgold وgreen)؛ لا تميّز فقرات كاملة.');
-  if (hasAccordionVariants) preferences.push('نوّع عناصر التفاعل: اجعل نحو ربع أكورديونات نهاية H2 بالنمط ac alt، وأضف 2–3 عناصر sp، وواحداً إلى اثنين blur عند تفعيل الضباب؛ يبقى الأكورديون الإلزامي الأول في كل H2 بالنمط ac.');
-  if (hasCode) preferences.push('أدرج 1–2 عنصر code كتلي بمثال حقيقي قصير مع codeLanguage صحيح، و8–18 عنصر inlineCode داخل الفقرات، واستخدم kbd فقط لاختصار لوحة مفاتيح حقيقي.');
+  if (hasNotes) preferences.push('أدرج ملاحظات note مفيدة موزعة على الأقسام، مع تنويع info وwarning وquestion، إضافة إلى ملاحظة البداية الثابتة.');
+  if (hasAlerts) preferences.push('أدرج تنبيهات alert مناسبة موزعة باعتدال، ونوّع بين info وwarning وtip وsuccess؛ لا تحوّل كل فقرة إلى تنبيه.');
+  if (hasBlur) preferences.push('أدرج spoiler واحداً على الأقل مع accordionType:"blur" لإظهار معلومة إضافية قصيرة بالنقر، ولا تخفِ حقيقة أساسية أو محتوى ضرورياً.');
+  if (hasMark) preferences.push('استخدم <mark>...</mark> باعتدال لتمييز أهم العبارات، وأضف mark مستقلاً واحداً عند ملاءمة السياق؛ لا تميّز فقرات كاملة.');
+  if (hasAccordionVariants) preferences.push('نوّع التفاعل: اجعل أكورديون نهاية كل H2 بالنمط ac، وبدّل بعض الأقسام إلى ac alt، وأضف spoiler blur واحداً على الأقل؛ لا تستبدل أكورديون نهاية H2 بعنصر آخر.');
+  if (hasCode) preferences.push('استخدم <code> لكل كلمة أو مصطلح إنجليزي ولكل رقم أو قيمة رقمية، وللأوامر التقنية؛ لا تضع code كتلياً إلا إذا كان المثال البرمجي حقيقياً ونافعاً.');
   if (hasYoutube) preferences.push('لا تنشئ lazyYt أو معرّف فيديو؛ التطبيق يضيف الفيديو من مرجع YouTube الذي أدخله المستخدم بعد التوليد.');
-  preferences.push('غلّف كل مصطلح إنجليزي (مثل HTML وCSS وSEO وWordPress) وكل أمر برمجي وكل رقم تقني داخل <code>...</code>، بواقع 8–18 مرة في المقال.');
-  preferences.push('حصص التنسيق السطري إلزامية عند تفعيل خيارها، وتُوزّع على الفقرات وأجوبة الأسئلة، ولا تُجمع في فقرة واحدة.');
-  preferences.push('استغل خصائص العناصر كلها بدلاً من الافتراضي فقط، ضمن الخيارات المفعّلة: نوّع paragraphStyle بين normal وindent، واستخدم ref فقط مع مصدر حقيقي، ونوّع quoteStyle بين s1 وs2، وnoteStyle بين info وwarning وquestion، وalertStyle مع alertOutlined بحسب طبيعة المعلومة، وlistStyle بين default وs1، واختر tableClasses مناسبة للمحتوى، وmarkClass بألوان مختلفة، وheadingBefore/headingAfter فقط عندما تضيف معنى (مثل «خطوة 1»)، وimageCaptionStyle وscrollHeight عند الصور، وaccordionType المناسب مع بقاء أكورديون نهاية H2 بنمط ac.');
+  preferences.push('غلّف كل كلمة/مصطلح إنجليزي وكل رقم أو قيمة رقمية وكل أمر تقني داخل <code>...</code> في الفقرات، التنبيهات، عناصر القائمة، FAQ والأكورديونات، مع الحفاظ على HTML صالح.');
+  preferences.push('التنسيقات السطرية المطلوبة إلزامية بصرف النظر عن مفاتيح الواجهة، وتُوزّع على فقرات المتن وأجوبة الأسئلة، ولا تُجمع في فقرة واحدة.');
+  preferences.push('استغل خصائص العناصر المطلوبة: نوّع paragraphStyle بين normal وindent، واستخدم ref فقط لمصدر حقيقي، واجعل quoteStyle لكل اقتباس s2، ونوّع noteStyle وalertStyle وlistStyle، وmarkClass عند عنصر mark مستقل، واجعل أكورديون نهاية H2 بالنمط ac أو ac alt؛ لا تستخدم خصائص أو مصادر مختلقة.');
   preferences.push('لا تكرر النمط نفسه في أكثر من عنصرين متتاليين؛ ونوّع أشكال الفقرات (عادي ثم بادئة ثم عادي) وتنوّع عناصر الإبراز بحيث لا يتحول المقال إلى قائمة متكررة من عنصر واحد.');
   if (hasConclusion) preferences.push('أضف قسم الخاتمة المحدد في الهيكل الإلزامي بعنوان h2، بخلاصة مفيدة بلا دعوة تسويقية أو ادعاء غير مدعوم.');
-  if (!hasH3) preferences.push('خيار H3 معطّل: لا تستخدم عناوين h3.');
   if (!hasH4) preferences.push('خيار H4 وما بعده معطّل: لا تستخدم h4 أو h5 أو h6.');
-  if (!hasConclusion) preferences.push('خيار الخاتمة معطّل: تخطّ قسم الخاتمة وملاحظتها الختامية فقط؛ احتفظ بقسم FAQ ومرجع المقال النهائي.');
   if (!hasTables) preferences.push('خيار الجداول معطّل: لا تستخدم table إلا إذا طلبه المستخدم صراحةً في customRequest.');
-  if (!hasLists) preferences.push('خيار القوائم معطّل: لا تستخدم list إلا إذا طلبها المستخدم صراحةً في customRequest.');
-  if (!hasQuotes) preferences.push('خيار الاقتباسات معطّل: لا تستخدم blockquote.');
   if (!hasKeyPoints) preferences.push('خيار النقاط الرئيسية معطّل: تخطّ keyPoints فقط؛ المقدمة تبقى فقرتين (dropcap ثم normal).');
-  if (!hasInstructions) preferences.push('لا تضف steps لمجرد التنويع؛ لكن إذا شرح قسم H2 إجراءً متسلسلاً حقيقياً، فقاعدة الهيكل الإلزامي للخطوات لها الأولوية.');
-  if (!hasBold) preferences.push('خيار الخط العريض معطّل: لا تستخدم strong أو b.');
-  if (!hasItalics) preferences.push('خيار الخط المائل معطّل: لا تستخدم em أو i.');
-  if (!hasNotes) preferences.push('لا تضف note اختيارية داخل المتن؛ أبقِ ملاحظة info الإلزامية في البداية.');
-  if (!hasAlerts) preferences.push('خيار التنبيهات معطّل: لا تستخدم alert.');
-  if (!hasBlur) preferences.push('خيار ضباب النص معطّل: لا تستخدم spoiler.');
-  if (!hasMark) preferences.push('عنصر mark المنفصل معطّل؛ لكن التمييز السطري <mark>...</mark> داخل الفقرات مسموح باعتدال.');
-  if (!hasAccordionVariants) preferences.push('لا تضف أنماط أكورديون اختيارية أو accordionGroup؛ أبقِ أكورديون نهاية H2 الإلزامي بالنمط ac.');
-  if (!hasCode) preferences.push('عناصر الأكواد الكتلية معطّلة (code/codeTabs/kbd)؛ لكن <code>...</code> السطري للأرقام والمصطلحات الإنجليزية والأوامر مسموح داخل الفقرات.');
   if (!hasImages) preferences.push('خيار الصور معطّل: لا تستخدم image أو gridUrls.');
   if (!hasYoutube) preferences.push('خيار YouTube معطّل: لا تستخدم lazyYt.');
 
@@ -75,7 +67,7 @@ function buildArticlePrompt(params = {}) {
 - paragraph: {"type":"paragraph","content":"نص أو تنسيق inline مسموح فقط","paragraphStyle":"normal|indent|dropcap|ref","dropCapChar":"اختياري؛ حرف البداية عند dropcap فقط","refSource":"مصدر حقيقي مذكور في المدخلات عند استخدام ref"}
 - note: {"type":"note","content":"...","noteStyle":"info|warning|question","noteTitle":"عنوان قصير اختياري"}
 - alert: {"type":"alert","content":"...","alertStyle":"default|info|warning|success|error|tip|question","alertOutlined":false,"alertTitle":"عنوان قصير اختياري"}
-- blockquote: {"type":"blockquote","content":"اقتباس موثق فقط","quoteAuthor":"نسبة موثقة فقط","quoteStyle":"normal|s1|s2"}
+- blockquote: {"type":"blockquote","content":"خلاصة أو عبارة أصلية غير منسوبة","quoteAuthor":"يُترك فارغاً ما لم يقدم المستخدم النسبة حرفياً","quoteStyle":"normal|s1|s2"}
 - steps: {"type":"steps","steps":["خطوة عملية", "خطوة عملية"]}
 - list: {"type":"list","listItems":["...", "..."],"listStyle":"default|s1"}
 - keyPoints: {"type":"keyPoints","items":["...", "..."]}
@@ -127,37 +119,40 @@ ${hasKeyPoints ? '6. keyPoints (items من 5–7 محاور حقيقية موج�
 
 الجسم الرئيسي — أنشئ ${h2Target} عناوين موضوعية H2 تقريباً وفق حجم المقال المختار، ولكل H2 هذا التسلسل الإلزامي:
 → heading (headingLevel: "h2") — عنوان محدد يضم الكلمة المفتاحية أو مرادفاً طبيعياً متى ناسب.
-→ paragraph (paragraphStyle: "normal") — شرح وافٍ من 4–6 جمل، عادةً 60–110 كلمات؛ وطبّق حصص التنسيق السطري المعطّلة أدناه (<b> و<em> و<mark> و<code>) موزعة على الجمل، واحترم الخيارات المعطّلة.
+→ paragraph (paragraphStyle: "normal") — شرح وافٍ من 4–6 جمل، عادةً 60–110 كلمات؛ وطبّق التنسيقات السطرية المطلوبة (<b> و<em> و<mark> و<code>) موزعة على الجمل، بصرف النظر عن مفاتيح الواجهة.
 → paragraph (paragraphStyle: "indent") — تكملة أو زاوية عملية من 2–4 جمل، عادةً 30–70 كلمة. نوّع الأنماط في الفقرات الإضافية فقط بين normal وindent، ولا تجعل فقرات متتابعة متطابقة آلياً.
-→ عنصر إلزامي واحد في كل قسم H2، وبالتناوب بين هذه الأنماط الثلاثة بحسب طبيعة القسم: note (noteStyle: "info") لمعلومة توضيحية، أو note (noteStyle: "warning" أو "question") لتنبيه أو سؤال يُفتح للقارئ، أو blockquote (quoteStyle: "s2") لفكرة مركزة. إن كان خيار الاقتباسات معطّلاً فاستخدم note بدلاً منه. لا تخترع اقتباساً منسوباً لشخص؛ quoteStyle "s2" يُستخدم لحكمة أو خلاصة عامة دون نسبة.
-→ [عنصر اختياري إضافي عند الحاجة فقط: list أو table أو alert أو mark أو image أو غيرها من الأنواع المدعومة؛ لا تضع عنصراً عشوائياً ولا تكرر المحتوى].
-→ accordion (accordionType: "ac") في نهاية كل قسم H2؛ summary موجز وcontent يضيف ملاحظة أو معلومة مفيدة مرتبطة فعلاً بالقسم، لا تكرر الفقرات. لا تستخدم accordionGroup بدلاً منه. إذا كان محتوى الأكورديون تعليمات أو خطوات أو ترتيباً، فاكتب content كقائمة مرقمة: <ol><li>خطوة</li><li>خطوة</li></ol>، أو قائمة نقطية <ul><li>...</li></ul> عند عدم وجود ترتيب.
+→ blockquote (quoteStyle: "s2") واحد على الأقل في كل قسم H2، بصياغة خلاصة أصلية غير منسوبة تلخص فكرة القسم؛ لا تنشئ اقتباساً منسوباً لشخص أو جهة.
+→ note أو alert واحد على الأقل في كل قسم H2، مناسب للمعلومة (noteStyle: info|warning|question أو alertStyle: info|warning|tip|success)، ووزّع أنواع الملاحظات والتنبيهات ولا تكرر النص نفسه.
+→ list بعناصر مفيدة في موضع مناسب؛ نوّع listStyle بين default وs1. استخدم mark و<b> و<em> للتأكيد حين يخدم المعنى، مع وسم الكلمات الإنجليزية والأرقام التقنية بـ <code>.
+→ accordion (accordionType: "ac" أو "ac alt") في نهاية كل قسم H2؛ summary موجز وcontent يضيف معلومة وثيقة الصلة ولا يكرر الفقرات. نوّع الشكل بين ac وac alt مع إبقاء أكورديون واحد في نهاية كل قسم. لا تستخدم accordionGroup بدلاً منه. إذا كان المحتوى يتضمن ترتيباً، فاكتب content كقائمة مرقمة، أو قائمة نقطية عند عدم وجود ترتيب.
 
 قاعدة steps الإلزامية:
-إذا كان قسم H2 يشرح إجراءً متسلسلاً حقيقياً مثل طريقة تنفيذ أو تثبيت أو استخدام، فأضف مباشرة بعد paragraph indent كتلة واحدة من النوع steps، فيها 3–7 خطوات كاملة قابلة للتنفيذ؛ ثم أضف فقرة normal ختامية مفيدة عادةً من 30–60 كلمة (أو note/alert اختيارية ملائمة إذا كانت مفعّلة)، وبعدها العنصر الإلزامي وأكورديون نهاية القسم كالمعتاد. لا تستخدم steps للمقارنة أو تعداد المزايا أو الأسباب أو التوقعات.
+إذا كان قسم H2 يشرح إجراءً متسلسلاً حقيقياً مثل طريقة تنفيذ أو تثبيت أو استخدام، فأضف مباشرة بعد paragraph indent كتلة steps من 3–5 خطوات قابلة للتنفيذ، ثم فقرة ختامية موجزة أو تنبيهاً مفيداً قبل الأكورديون. لا تستخدم steps للمقارنة أو تعداد المزايا أو الأسباب أو التوقعات. أضف كتلة steps واحدة على الأقل في المقال إذا كان الموضوع يسمح بخطوات عملية، ويمكن أن تكون خطوات تطبيق توصيات المقال لا إجراءً تقنياً.
 
 الروابط داخل العناصر:
 يُسمح بوضع روابط وصفية آمنة داخل الفقرات وبنود steps والقوائم list وأجوبة faq والاقتباسات والملاحظات والتنبيهات، بنفس نمطي الروابط الخارجية:
 <a class='extL' href='URL' rel='nofollow noreferrer noopener' target='_blank'>نص وصفي</a> أو <a class='extL alt' href='URL' rel='nofollow noreferrer noopener' target='_blank'>نص وصفي</a>.
-استخدم هذه الروابط فقط لروابط HTTP(S) قدمها المستخدم أو مراجع رسمية يمكن تحديدها يقيناً؛ لا تختلق رابطاً ولا تضع نص ارتكاز عاماً مثل «اضغط هنا». لا تضع أكثر من رابطين في العنصر الواحد، ووزّع الروابط على الأقسام ذات الصلة بدل تكديسها.
+استخدم روابط المستخدم كما وردت، أو روابط HTTPS لصفحات رسمية معروفة يمكنك تحديد عنوانها بدقة عالية؛ فضّل الصفحة الرئيسية الرسمية إذا لم تكن متأكداً من مسار صفحة داخلية. لا تختلق روابط أو مصادر، ولا تزعم التحقق الحي، ولا تضع نص ارتكاز عاماً مثل «اضغط هنا». لا تضع أكثر من رابطين في العنصر الواحد، ووزّع الروابط على الأقسام ذات الصلة بدل تكديسها.
 
 توزيع العناصر والأنماط:
 - لا تكرر النمط نفسه في عنصرين متتاليين (note ثم note، أو blockquote ثم blockquote)؛ نوّع بين note info وnote warning/question وblockquote s2 بحسب دلالة القسم.
-- عنصر إضافي واحد كحد أقصى في كل قسم H2 عدا الأكورديون الإلزامي، ووظّفه لخدمة المحتوى لا للزينة.
-- استخدم <mark> و<code> باعتدال: 2–4 تمييزات في المقال كله، و<code> عند ورود رقم أو مصطلح إنجليزي أو أمر تقني فعلي فقط.
+- اقتباس واحد وملاحظة/تنبيه واحد على الأقل في كل قسم H2، إضافة إلى أكورديون نهاية القسم؛ لا تكدّس عناصر أخرى بلا حاجة تحريرية.
+- استخدم <mark> باعتدال لتمييز العبارات المهمة، وغلّف جميع الكلمات الإنجليزية والأرقام الفعلية/التقنية بـ <code>؛ لا تحوّل جملة كاملة إلى تمييز أو code.
 
 المراجع والروابط:
-أدرج paragraph normal قرب نهاية المتن بعنوان bold "${language === 'ar' ? 'المصادر والمراجع' : 'Sources & References'}" يتبعه 2–4 روابط خارجية ذات صلة، واكتب كل رابط بأحد هذين النمطين حصراً:
+أدرج paragraph normal قرب نهاية المتن بعنوان bold "${language === 'ar' ? 'المصادر والمراجع' : 'Sources & References'}" يتبعه 2–4 روابط خارجية ذات صلة، واكتب كل رابط بأحد هذين النمطين حصراً. استخدم HTTPS لمواقع رسمية معروفة فقط؛ إذا لم تكن واثقاً من النطاق فلا تخترع رابطاً، واستخدم رابط المستخدم إن توفر:
 النمط 1: <a class='extL' href='URL' rel='nofollow noreferrer noopener' target='_blank'>اسم المصدر</a>
 النمط 2: <a class='extL alt' href='URL' rel='nofollow noreferrer noopener' target='_blank'>اسم المصدر</a>
-نوّع بين النمطين، وفضّل صفحات رسمية/أولية، ولا تختلق عنواناً أو رابطاً ولا تزعم التحقق الحي؛ إذا تعذر تحديد رابط موثوق بدقة فلا تضع رابطاً وهمياً. يمكن إيراد المراجع نفسها بجوار الادعاءات التي تسندها داخل الفقرة بالنمط نفسه.
+نوّع بين النمطين، وفضّل صفحات رسمية/أولية أو الصفحة الرئيسية الرسمية عند عدم معرفة المسار العميق، ولا تختلق عنواناً أو رابطاً ولا تزعم التحقق الحي؛ إذا تعذر تحديد رابط موثوق بدقة فلا تضع رابطاً وهمياً. يمكن إيراد المراجع نفسها بجوار الادعاءات التي تسندها داخل الفقرة بالنمط نفسه.
 
 قبل الخاتمة (بهذا الترتيب الدقيق):
 → heading (headingLevel: "h2", content: "${faqHeading}").
 → paragraph (paragraphStyle: "normal") — تمهيد موجز يشرح ما ستغطيه الأسئلة، عادةً 35–60 كلمة.
 → faq (faqItems فيها 4–5 أسئلة وأجوبة مناسبة؛ كل إجابة 3–5 جمل مفيدة، عادةً 35–70 كلمة، والأسئلة واقعية غير مكررة من المتن وتبدأ بصيغ بحث طبيعية مثل كيف، ما هو، لماذا، متى، هل، ما الفرق، ما أفضل؛ اكتب باللغة المختارة).
 → paragraph (paragraphStyle: "normal") — جملة أو فقرة ختامية تربط FAQ بالخلاصة، عادةً 25–45 كلمة.
-${hasConclusion ? `→ heading (headingLevel: "h2", content: "خاتمة").\n→ paragraph (paragraphStyle: "normal") — خلاصة قوية ومفيدة.\n→ paragraph (paragraphStyle: "normal") — content بالوسم التالي مع ملاحظة ختامية مفيدة غير نائبة: <p class='note'><b>ملاحظة!</b><br/>[نص موجز ملائم]</p>.` : 'خيار الخاتمة معطّل: لا تضف قسم خاتمة أو ملاحظتها، لكن احتفظ بقسم FAQ.'}
+→ heading (headingLevel: "h2", content: "خاتمة").
+→ paragraph (paragraphStyle: "normal") — خلاصة قوية ومفيدة.
+→ paragraph (paragraphStyle: "normal") — content بالوسم التالي مع ملاحظة ختامية مفيدة غير نائبة: <p class='note'><b>ملاحظة!</b><br/>[نص موجز ملائم]</p>.
 
 في نهاية كل مقال، أضف آخر كتلة paragraph (paragraphStyle: "normal") واجعل content يحتوي فقط على هذا المرجع الثابت، من دون أي نص قبله أو بعده:
 <!--[ Post Reference paragraph ]--><p class='pRef'>المصدر: ModWeeb<br>تم إعداد وتنسيق المقال عبر ModWeeb AI</p>`;
@@ -171,12 +166,12 @@ ${hasConclusion ? `→ heading (headingLevel: "h2", content: "خاتمة").\n→
     `AEO والبيانات المنظمة: صغ إجابات قصيرة وواضحة بجوار الشرح التفصيلي، وعرّف المصطلحات عند أول ورودها، وحافظ على أسماء الكيانات كما في المدخلات. يمكن أن يوصي seoReport بنوع Schema مناسب مثل Article أو FAQPage عند وجود FAQ، لكنه توصية لا JSON-LD. لا تخترع المؤلف أو الناشر أو تاريخ النشر/التحديث أو التقييمات أو الأسعار أو خصائص المنتج، ولا تنشئ بيانات منظمة لمعلومة غير ظاهرة في الصفحة؛ لا تضمن أهلية نتيجة منسّقة.`,
     `الافتتاحية: ${openingGuide}. لا تستخدم إحصاءً أو اقتباساً أو قصة واقعية إلا إذا كانت مدعومة؛ لا تنشئ تجربة شخصية أو نسبة لمصدر من عندك.`,
     `الهيكل الإلزامي المأخوذ من البرومبت القديم (بكل الترتيب والتفاصيل):\n${mandatoryStructure}`,
-    `المحتوى الاختياري: استخدم الأنواع الأخرى فقط إذا كانت تخدم الموضوع، وكانت خاناتها مفعّلة أو طلبها المستخدم؛ لا تكدّسها. ${hasH3 ? 'يسمح بالعناوين H3 عند حاجة موضوعية فقط.' : 'خيار H3 معطّل، فلا تستخدمه.'} ${hasH4 ? 'استخدم H4–H6 للتدرج المتداخل فقط؛ لا تتجاوز مستوى ولا تستخدم عنواناً للتكبير.' : 'خيار H4 وما بعده معطّل، فلا تستخدم h4 أو h5 أو h6.'} خيارات المقال الحالية: ${preferences.length ? preferences.join(' ') : 'لا توجد عناصر اختيارية إضافية مفعّلة.'}`,
-    `الروابط والمصادر: وزّع الروابط الداخلية الوصفية طبيعياً داخل الفقرات قرب المعلومة ذات الصلة فقط إذا قدّم المستخدم URLs لصفحات موقعه؛ استخدم نص ارتكاز يشرح الصفحة ولا تكدّسها. الروابط الخارجية للمراجع لا تُدرج إلا إذا قدّم المستخدم URL دقيقاً أو زوّدك بمرجع يمكن تحديده يقيناً دون ادعاء تصفح حي؛ لا تختلق اسم جهة أو عنوان صفحة أو URL. عند غياب روابط مقدمة، اكتب عنوان «المصادر والمراجع» ثم لا تدرج روابط وهمية ولا تتظاهر بوجود مراجع متحققة. استخدم inline anchor آمن بأحد نمطي الروابط الخارجية: <a class='extL' href="URL" rel="nofollow noreferrer noopener" target="_blank">اسم وصفي</a> أو <a class='extL alt' href="URL" rel="nofollow noreferrer noopener" target="_blank">اسم وصفي</a>. لا تضع روابط عامة أو placeholders. عناصر link/button/downloadBox/relatedManual المنفصلة تُستخدم فقط إذا طلبها المستخدم وقدّم الرابط وبياناته المطلوبة. لا تنشئ صوتاً أو فيديو أو ملفاً قابلاً للتنزيل دون رابط مباشر قدمه المستخدم.`,
+    `المحتوى الاختياري: استخدم الأنواع الأخرى فقط إذا كانت تخدم الموضوع، وكانت خاناتها مفعّلة أو طلبها المستخدم؛ لا تكدّسها. H3 إلزامي مرة واحدة على الأقل، واستهدف 2–4 عناوين عند وجود تفريعات مفيدة. ${hasH4 ? 'استخدم H4–H6 اختيارياً للتدرج المتداخل فقط؛ لا تتجاوز مستوى ولا تستخدم عنواناً للتكبير.' : 'خيار H4 وما بعده معطّل، فلا تستخدم h4 أو h5 أو h6.'} خيارات المقال الحالية: ${preferences.length ? preferences.join(' ') : 'لا توجد عناصر اختيارية إضافية مفعّلة.'}`,
+`الروابط والمصادر: وزّع الروابط الداخلية الوصفية طبيعياً داخل الفقرات فقط إذا قدّم المستخدم URLs لصفحات موقعه؛ استخدم نص ارتكاز وصفي ولا تكدّسها. أدرج 2–4 روابط خارجية رسمية ذات صلة إذا عرفت عنوان HTTPS يقيناً؛ فضّل النطاق الرسمي والصفحة الرئيسية على مسار عميق غير مؤكد. لا تختلق اسم جهة أو عنوان صفحة أو URL ولا تزعم التحقق الحي؛ إذا لم تعرف نطاقاً رسمياً موثوقاً، اذكر أسماء الجهات التي ينبغي مراجعة مواقعها دون رابط وهمي. استخدم inline anchor بأحد نمطي الروابط: <a class='extL' href="URL" rel="nofollow noreferrer noopener" target="_blank">اسم وصفي</a> أو <a class='extL alt' href="URL" rel="nofollow noreferrer noopener" target="_blank">اسم وصفي</a>. عناصر link/button/downloadBox/relatedManual المنفصلة تُستخدم فقط بطلب صريح ورابط قدمه المستخدم. لا تنشئ صوتاً أو فيديو أو ملفاً قابلاً للتنزيل دون رابط مباشر قدمه المستخدم.`,
     `الدقة والثقة: لا تختلق تجربة شخصية أو صفة خبير أو إحصائية أو دراسة أو سعرًا أو تاريخاً أو خاصية منتج أو اقتباساً أو مصدراً. لا تعرض الرأي كحقيقة، ولا تخلط بين معلومة عامة ومعلومة حديثة. إذا كانت المعلومة تعتمد على تحديث آني ولا توجد في المدخلات، تجنب الجزم بها ونبّه إلى الحاجة للتحقق بدلاً من اختراعها.`,
-    `تنسيق paragraph: يسمح بتنسيق inline الآمن <strong>/<b> و<em>/<i> و<code> و<mark> و<a class='extL' أو class='extL alt' href="URL" rel="nofollow noreferrer noopener" target="_blank"> و<br>. لا تستخدم href إلا لعنوان URL حرفي قدمه المستخدم. استخدم <mark> لتمييز 2–4 عبارات مهمة أو ملفتة في المقال كله، و<code> للأرقام والمصطلحات الإنجليزية والأوامر التقنية عند ورودها. ويسمح بوسمي الكتلتين الثابتتين المحددتين في الهيكل فقط: p.note الختامي وp.pRef الأخير، وكذلك تعليق Post Reference المحدد حرفياً؛ لا تضف وسوماً أو خصائص HTML أخرى. اكتب JSON صالحاً واهرب علامات الاقتباس داخل النصوص والروابط.`,
-    `قواعد عدم العشوائية: FAQ إلزامي حسب الهيكل حتى في المقال العام، وaccordion واحد إلزامي في نهاية كل H2 موضوعي؛ note الإفتتاحية إلزامية. steps إلزامية عند شرح إجراء حقيقي فقط. لا تضف accordionGroup أو relatedAuto أو link أو button أو downloadBox أو audioPlayer أو videoPlayer أو relatedManual من تلقاء نفسك. FAQ فقط يمكن تكوينه من معلومات الموضوع، ولا تختلق حقائق/أسعاراً/إحصاءات/اقتباسات. الوسائط وروابط العناصر المنفصلة (غير روابط المصادر داخل paragraph) لا تستخدم إلا عندما قدمها المستخدم حرفياً؛ التطبيق يدرج YouTube فقط من مرجعه الصالح.`,
-    `العناصر الأساسية غير قابلة للتعطيل: basics وheading h1 وملاحظة البداية وفقرة dropcap ثم فقرة normal وaccordion نهاية كل H2 وFAQ وpRef النهائي تُخرَج دائماً حتى لو أُغلقت خياراتها الاختيارية؛ الخيارات تتحكم فقط بالعناصر الإضافية وأنماط التنسيق الاختيارية. لا تحذف أي عنصر أساسي مهما كانت الإعدادات.`,
+`تنسيق paragraph: استخدم تنسيق inline الآمن <strong>/<b> و<em>/<i> و<code> و<mark> و<a class='extL' أو class='extL alt' href="URL" rel="nofollow noreferrer noopener" target="_blank"> و<br>. استخدم <b> و<em> بوضوح في المقال، وضع <code> حول كل كلمة إنجليزية ورقم أو قيمة تقنية، و<mark> على العبارات المهمة باعتدال. الروابط تقبل فقط URL قدمه المستخدم أو HTTPS لموقع رسمي معروف بدقة، وتستخدم النمطين المحددين. ويسمح بوسمي الكتلتين الثابتتين المحددتين في الهيكل فقط: p.note الختامي وp.pRef الأخير، وكذلك تعليق Post Reference المحدد حرفياً؛ لا تضف وسوماً أو خصائص HTML أخرى. اكتب JSON صالحاً واهرب علامات الاقتباس داخل النصوص والروابط.`,
+    `قواعد عدم العشوائية: FAQ إلزامي حسب الهيكل حتى في المقال العام، وaccordion واحد إلزامي في نهاية كل H2 موضوعي؛ note الإفتتاحية إلزامية. أدرج خطوات مرقمة مفيدة واحدة على الأقل عندما تسمح طبيعة الموضوع، ولا تضع خطوات زائفة في كل قسم. لا تضف accordionGroup أو relatedAuto أو link أو button أو downloadBox أو audioPlayer أو videoPlayer أو relatedManual من تلقاء نفسك. لا تختلق حقائق/أسعاراً/إحصاءات/اقتباسات أو URL؛ استخدم روابط خارجية بصيغة extL أو extL alt فقط عندما يكون HTTPS رسمياً معروفاً بدقة، وإلا اذكر اسم المرجع بلا رابط وهمي. الوسائط وروابط العناصر المنفصلة (غير روابط المصادر داخل paragraph) لا تستخدم إلا عندما قدمها المستخدم حرفياً؛ التطبيق يدرج YouTube فقط من مرجعه الصالح.`,
+`العناصر الأساسية غير قابلة للتعطيل: basics وheading h1 وملاحظة البداية وفقرتا المقدمة وH3 واحد على الأقل، وblockquote لكل قسم H2، وملاحظة أو تنبيه لكل قسم، وخطوات مرقمة وقائمة، وFAQ والخاتمة وأكورديون نهاية كل H2 وspoiler blur واحد على الأقل وpRef النهائي تُخرَج دائماً مهما كانت مفاتيح الخيارات في الواجهة. طبّق <b> و<em> و<mark> و<code> على النحو المحدد. لا تحذف أي عنصر مطلوب؛ تطبيع التطبيق يستكمل العناصر البنيوية التي يسقطها أي نموذج.`,
     `المخطط الدقيق: ${typeCatalog}`,
     `قيم tableClasses المسموح بها هي فقط bordered وnoborder وcborder وstripped وhovered وsticky وvab وfull وmh100 وmhvh وmh200 وmh300 وsp5 وsp10 وsp20 وprimary وwarning وsuccess وerror وclr وclb، وتفصل بينها مسافات. خيارات relatedSortBy هي updated أو published. لا تخترع thumbnailUrl أو videoPoster أو imageUrl أو gridUrls؛ استخدم URL قدمه المستخدم حرفياً.`,
     jsonSafetyRule,
