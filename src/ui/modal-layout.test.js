@@ -100,6 +100,15 @@ describe('modal navigation and compact footer regressions', () => {
     expect(css).toContain('html body #aiPopup #aiGeneratePanel #aiCustomRequest { min-height: 72px;');
     expect(css).toContain('grid-template-columns:repeat(4,minmax(0,1fr));gap:6px');
   });
+  it('keeps modal field focus to the normal border weight without a broad glow', () => {
+    const focusRules = css.slice(css.indexOf('/* Keep focused fields at their normal border weight'));
+    expect(focusRules).toContain(':is(.ai-bottom-sheet[id], .fullscreen-modal)');
+    expect(focusRules).toContain('border-color: var(--linkC) !important;');
+    expect(focusRules).toContain('outline: none !important;');
+    expect(focusRules).toContain('box-shadow: none !important;');
+    expect(focusRules).toContain('outline: 1px solid var(--linkC) !important;');
+    expect(focusRules).not.toContain('0 0 0 3px');
+  });
   it('prevents closed generation-log cards from shrinking and preserves title, badge and metadata rows', () => {
     expect(css).toContain('html body #generationLogBody > .gen-log-item');
     expect(css).toContain('flex: 0 0 auto;');

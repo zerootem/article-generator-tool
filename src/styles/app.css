@@ -1620,7 +1620,7 @@ html body #aiPopup #aiGeneratePanel .ai-form-section .sheet-field input:focus,
 html body #aiPopup #aiGeneratePanel .ai-form-section .sheet-field textarea:focus {
   border-color: var(--linkC);
   outline: 0;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--linkC) 16%, transparent);
+  box-shadow: none;
 }
 html body #aiPopup #aiGeneratePanel #aiCustomRequest { min-height: 72px; line-height: 1.6; }
 html body #aiPopup #aiGeneratePanel .sheet-field:has(#aiMainKeyword) > div,
@@ -1650,6 +1650,18 @@ html body #statsSheet > .stats-sheet-body { display: grid !important; grid-templ
 html body #statsSheet .stats-sheet-card { min-height: 66px; padding: 7px 5px; gap: 4px; }
 html body .ai-bottom-sheet :is(.tmpl-card, .export-card) { padding: 8px; border-radius: 8px; }
 html body .ai-bottom-sheet :is(.tmpl-card, .export-card):focus-visible { outline: 2px solid var(--linkC); outline-offset: 2px; }
+/* Keep focused fields at their normal border weight; remove oversized glow rings in every window. */
+html body :is(.ai-bottom-sheet[id], .fullscreen-modal) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea, [contenteditable="true"]):is(:focus, :focus-visible) {
+  border-color: var(--linkC) !important;
+  outline: none !important;
+  outline-offset: 0 !important;
+  box-shadow: none !important;
+}
+html body :is(.ai-bottom-sheet[id], .fullscreen-modal) :is(input[type="checkbox"], input[type="radio"], input[type="range"]):focus-visible {
+  outline: 1px solid var(--linkC) !important;
+  outline-offset: 1px !important;
+  box-shadow: none !important;
+}
 html body :is(#internalLinksList, #autocompleteResults) { max-height: none !important; overflow: visible !important; padding: 0 !important; gap: 6px !important; }
 html body #internalLinksSheet .mw-suggest-item { padding: 7px 8px !important; }
 html body #autocompleteSheet .mw-suggest-tag { margin: 0; font-size: 11px; min-height: 28px; padding: 4px 9px; }
