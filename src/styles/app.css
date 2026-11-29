@@ -1933,3 +1933,12 @@ html body #generationLogBody .gen-log-meta {
 .modweeb-tbl-chip{display:inline-flex;align-items:center;gap:4px;font-size:.66rem;line-height:1.4;padding:2px 7px;border:1px solid var(--contentL);border-radius:99px;background:var(--contentB);color:var(--bodyC);cursor:pointer;user-select:none}
 .modweeb-tbl-chip:has(input:checked){border-color:var(--linkC);background:color-mix(in srgb,var(--linkC) 12%,transparent);color:var(--linkC);font-weight:600}
 .modweeb-tbl-chip input{margin:0;accent-color:var(--linkC)}
+
+/* Keep the existing sheet dimensions unless the visual viewport actually constrains them (e.g. mobile keyboard). */
+html.mw-visual-viewport-active .ai-bottom-sheet:not(.unified-element-sheet),
+html.mw-visual-viewport-active .bb-sheet:not(.unified-element-sheet){top:var(--mw-visible-viewport-top,0px);bottom:auto;height:min(80vh,var(--mw-visible-viewport-height,100dvh))!important;max-height:min(80vh,var(--mw-visible-viewport-height,100dvh))!important;transition-property:transform,opacity}
+html.mw-visual-viewport-active .ai-bottom-sheet.unified-element-sheet{top:var(--mw-visible-viewport-top,0px);bottom:auto;max-height:min(70vh,var(--mw-visible-viewport-height,100dvh))!important;transition-property:transform,opacity}
+html.mw-visual-viewport-active .unified-element-sheet .sheet-body{max-height:min(calc(70vh - 130px),calc(var(--mw-visible-viewport-height,100dvh) - 130px))!important}
+
+/* WCAG AA for normal-size text and primary-button labels in the light theme. */
+:root{--lLinkC:#2563eb;--lHeaderB:#2563eb}

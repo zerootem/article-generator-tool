@@ -16,7 +16,7 @@ function getPayloadBuilder(){
 async function runLockedPublish(){
   const statuses = [];
   let settingsOpened = 0;
-  const start = core.indexOf('async function publishToBlogger(retry){');
+  const start = core.indexOf('async function publishToBlogger(retry, internalState){');
   const end = core.indexOf('\n/* ====', start);
   const context = {
     window: {
@@ -71,6 +71,51 @@ function connectionFixture(initiallyUnlocked = false){
   return {context, statuses, requests, password};
 }
 
+async function runConcurrentPublish(){
+  const statuses = [], requests = [];
+  let resolveToken;
+  const tokenPromise = new Promise(resolve => { resolveToken = resolve; });
+  const button = {
+    innerHTML: 'نشر الآن', disabled: false, attributes: {},
+    setAttribute(name, value){ this.attributes[name] = value; },
+    removeAttribute(name){ delete this.attributes[name]; },
+  };
+  const fields = {
+    bloggerBlogId: {value:'12345678'}, bloggerPostType: {value:'post'},
+    bloggerPostTitle: {value:'عنوان اختباري'}, bloggerPostLabels: {value:'اختبار'},
+  };
+  const context = {
+    window: {modweebCrypto:{isUnlocked:()=>true}, modweebArticleDirty:false},
+    document: {
+      getElementById(id){ return fields[id] || null; },
+      querySelector(){ return button; },
+    },
+    BLOGGER_CONFIG:{BLOG_ID:'', API_KEY:'synthetic-key'},
+    modweebArticleHTML:'<p>محتوى اختبار</p>',
+    modweebShowStatus(message){ statuses.push(message); },
+    showFailurePopup(){}, showSuccessPopup(){}, closeSheet(){}, generateFullHTML(){},
+    getValidAccessToken(){ return tokenPromise; },
+    async resolveBloggerId(){ return {id:'12345678'}; },
+    buildBloggerPostPayload(input){ return {title:input.title, content:input.content}; },
+    fetch:async () => {
+      requests.push(true);
+      return {ok:true, status:201, async json(){ return {url:'https://example.test/post'}; }};
+    },
+    URL,
+  };
+  const start = core.indexOf('async function publishToBlogger(retry, internalState){');
+  const end = core.indexOf('\n/* تحديث تلقائي لعدادات SEO', start);
+  runInNewContext(core.slice(start, end) + '\nglobalThis.publishForTest = publishToBlogger;', context);
+  const first = context.publishForTest();
+  await context.publishForTest();
+  expect(context.window.modweebPublishInProgress).toBe(true);
+  expect(button.disabled).toBe(true);
+  expect(statuses.some(message => message.includes('جارٍ بالفعل'))).toBe(true);
+  resolveToken('synthetic-access-token');
+  await first;
+  return {requests, button, locked:context.window.modweebPublishInProgress};
+}
+
 describe('Blogger API publication', () => {
   it('uses Blogger resource kind and includes only supported post fields', () => {
     const build = getPayloadBuilder();
@@ -116,5 +161,13 @@ describe('Blogger API publication', () => {
     expect(x.requests[0]).toContain('/blogs/synthetic-blog-id?key=synthetic-api-key');
     expect(x.context.testPending()).toBe(false);
     expect(x.statuses.at(-1).message).toContain('الاتصال ناجح');
+  });
+
+  it('blocks duplicate publish calls until the first request settles', async () => {
+    const result = await runConcurrentPublish();
+    expect(result.requests).toHaveLength(1);
+    expect(result.button.disabled).toBe(false);
+    expect(result.button.attributes['aria-busy']).toBeUndefined();
+    expect(result.locked).toBe(false);
   });
 });

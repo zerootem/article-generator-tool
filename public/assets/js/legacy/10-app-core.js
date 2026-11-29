@@ -1473,6 +1473,10 @@ function aiNotifyOptionalReset(){
 window.resetAiOptionalElements = resetAiOptionalElements;
 
 async function aiGenerateArticle(){
+    if (window.modweebArticleGenerationInProgress) {
+        modweebShowStatus('التوليد جارٍ بالفعل؛ انتظر اكتمال العملية قبل بدء توليد آخر', 3500);
+        return;
+    }
     const mainKw = (document.getElementById('aiMainKeyword')||{}).value || '';
     const topic  = (document.getElementById('aiTopic')||{}).value || '';
     const effectiveTopic = topic.trim() || mainKw.trim();
@@ -1490,24 +1494,34 @@ async function aiGenerateArticle(){
         return;
     }
 
-    const chk = id => { const el = document.getElementById(id); return el ? el.checked : true; };
     const btn = document.getElementById('aiGenerateBtn');
     const bar = document.getElementById('aiProgressBar');
     const txt = document.getElementById('aiProgressText');
-    if (btn) { btn.disabled = true; btn.style.opacity = '.55'; }
-    if (bar) bar.style.display = 'block';
-    if (txt) txt.textContent = 'جاري توليد المقال...';
-    const genStages = [
-        {label: 'تحضير الطلب وفحص الإعدادات'},
-        {label: 'إرسال الطلب إلى النموذج', hint: 'ينتظر رد المزود؛ قد يستغرق دقيقة أو أكثر حسب حجم المقال'},
-        {label: 'استلام الاستجابة وتحليل JSON'},
-        {label: 'التحقق من العناصر وتطبيق السياسات'},
-        {label: 'بناء المقال وتحديث المعاينة'},
-        {label: 'تحليل SEO وتحديث العنوان والوصف'}
-    ];
-    window.modweebGenLog?.start(effectiveTopic || 'مقال جديد', genStages);
-    window.modweebGenLog?.stage(0, 'تم تجهيز البرومبت وإعدادات العناصر');
+    const panel = document.getElementById('aiGeneratePanel');
+    const originalButtonHTML = btn ? btn.innerHTML : '';
+    window.modweebArticleGenerationInProgress = true;
+    if (btn) {
+        btn.disabled = true;
+        btn.style.opacity = '.55';
+        btn.setAttribute('aria-busy', 'true');
+        btn.textContent = 'جارٍ التوليد…';
+    }
+    if (bar) { bar.style.display = 'block'; bar.setAttribute('aria-busy', 'true'); }
+    if (panel) panel.setAttribute('aria-busy', 'true');
+    if (txt) txt.textContent = 'جاري تجهيز طلب التوليد...';
 
+    try {
+        const chk = id => { const el = document.getElementById(id); return el ? el.checked : true; };
+        const genStages = [
+            {label: 'تحضير الطلب وفحص الإعدادات'},
+            {label: 'إرسال الطلب إلى النموذج', hint: 'ينتظر رد المزود؛ قد يستغرق دقيقة أو أكثر حسب حجم المقال'},
+            {label: 'استلام الاستجابة وتحليل JSON'},
+            {label: 'التحقق من العناصر وتطبيق السياسات'},
+            {label: 'بناء المقال وتحديث المعاينة'},
+            {label: 'تحليل SEO وتحديث العنوان والوصف'}
+        ];
+        window.modweebGenLog?.start(effectiveTopic || 'مقال جديد', genStages);
+        window.modweebGenLog?.stage(0, 'تم تجهيز البرومبت وإعدادات العناصر');
     const approvedOutlineTitle = String(window._approvedArticleOutlineTitle || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
     const outlineMatchesTopic = approvedOutlineTitle && approvedOutlineTitle === effectiveTopic.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
     const outlineInstruction = outlineMatchesTopic ? String(window._approvedArticleOutlinePrompt || '').trim() : '';
@@ -1552,8 +1566,6 @@ async function aiGenerateArticle(){
     };
 
     const { systemPrompt, userPrompt } = window.modweebPrompts.article(params);
-
-    try {
         /* محاولة المزود المختار أولاً */
         window.modweebGenLog?.stage(1, 'تم إرسال الطلب إلى النموذج المختار');
         const raw = await window.modweebAI.call({
@@ -1606,6 +1618,7 @@ async function aiGenerateArticle(){
         }});
         if (params.hasYoutube && !videoId) modweebShowStatus('تم توليد المقال. ابحث عن فيديو مناسب والصق رابطه قبل إعادة التوليد لإدراجه.', 5000);
     } catch(e) {
+        if (bar) bar.style.display = 'none';
         const genError = window.modweebGenLog?.fail(e, String(e && e.stack || '')) || {message: e && e.message, hint: ''};
         if (e.message === 'no_key'){
             modweebShowStatus('لا يوجد مفتاح API محفوظ للمزود المختار؛ افتح إعدادات المزود وأضف المفتاح', 4500);
@@ -1623,9 +1636,16 @@ async function aiGenerateArticle(){
         } else {
             modweebShowStatus('حدث خطأ: ' + genError.message + (genError.hint ? ' — ' + genError.hint : ''), 6000);
         }
-        if (bar) bar.style.display = 'none';
     } finally {
-        if (btn) { btn.disabled = false; btn.style.opacity = '1'; }
+        window.modweebArticleGenerationInProgress = false;
+        if (panel) panel.removeAttribute('aria-busy');
+        if (bar) bar.setAttribute('aria-busy', 'false');
+        if (btn) {
+            btn.disabled = false;
+            btn.style.opacity = '1';
+            btn.innerHTML = originalButtonHTML;
+            btn.removeAttribute('aria-busy');
+        }
     }
 }
 
@@ -1634,6 +1654,8 @@ function aiSelectTitle(t){
     if (inp) inp.value = t.trim();
     const titleInput = document.getElementById('bloggerPostTitle');
     if (titleInput) { titleInput.value = t.trim(); modweebAutoSlug(t.trim()); }
+    window.modweebSaveAiDraft?.();
+    window.modweebSaveBloggerDraft?.();
     const box = document.getElementById('titleSuggestions');
     if (box) box.style.display = 'none';
     modweebShowStatus(' تم اختيار العنوان، جاري توليد الكلمات المفتاحية...', 2500);
@@ -2004,11 +2026,44 @@ function aiApplySections(data){
 window._aiWritingMode = 'default';
 function setWritingMode(mode, el){
     window._aiWritingMode = mode;
-    document.querySelectorAll('.writing-mode-btn').forEach(x => x.classList.remove('active'));
-    if (el) el.classList.add('active');
+    document.querySelectorAll('.writing-mode-btn').forEach(x => {
+        const selected = x === el;
+        x.classList.toggle('active', selected);
+        x.setAttribute('aria-pressed', String(selected));
+    });
 }
-function openAIPopup(){ closeAllSheets(); const p = document.getElementById('aiPopup'); if (p) p.classList.add('show'); const ov = document.getElementById('aiOverlay'); if (ov) ov.classList.add('active'); document.body.style.overflow = 'hidden'; if (typeof window.setAIPopupTab === 'function') window.setAIPopupTab('generate'); }
-function closeAIPopup(){ const p = document.getElementById('aiPopup'); if (p) p.classList.remove('show'); const ov = document.getElementById('aiOverlay'); if (ov) ov.classList.remove('active'); document.body.style.overflow = ''; const s = document.getElementById('titleSuggestions'); if (s) s.style.display = 'none'; const b = document.getElementById('aiProgressBar'); if (b) b.style.display = 'none'; const btn = document.getElementById('aiGenerateBtn'); if (btn){btn.disabled=false;btn.style.opacity='1';} }
+function openAIPopup(){
+    closeAllSheets();
+    const p = document.getElementById('aiPopup');
+    if (p) p.classList.add('show');
+    const ov = document.getElementById('aiOverlay');
+    if (ov) ov.classList.add('active');
+    document.body.style.overflow = 'hidden';
+    if (typeof window.setAIPopupTab === 'function') window.setAIPopupTab('generate');
+    if (window.modweebArticleGenerationInProgress) {
+        const bar = document.getElementById('aiProgressBar');
+        const btn = document.getElementById('aiGenerateBtn');
+        if (bar) { bar.style.display = 'block'; bar.setAttribute('aria-busy', 'true'); }
+        if (btn) { btn.disabled = true; btn.style.opacity = '.55'; btn.setAttribute('aria-busy', 'true'); }
+    }
+}
+function closeAIPopup(){
+    const p = document.getElementById('aiPopup');
+    if (p) p.classList.remove('show');
+    const ov = document.getElementById('aiOverlay');
+    if (ov) ov.classList.remove('active');
+    document.body.style.overflow = '';
+    const s = document.getElementById('titleSuggestions');
+    if (s) s.style.display = 'none';
+    const b = document.getElementById('aiProgressBar');
+    if (b) b.style.display = 'none';
+    const btn = document.getElementById('aiGenerateBtn');
+    if (btn && !window.modweebArticleGenerationInProgress) {
+        btn.disabled = false;
+        btn.style.opacity = '1';
+        btn.removeAttribute('aria-busy');
+    }
+}
 
 /* ============================================================
    19. Improve Text
@@ -2449,6 +2504,7 @@ async function seoGenerateMeta(){
 function seoAddKwToField(kw){
     const k = document.getElementById('aiKeywords'); if (!k) return;
     k.value = k.value.trim() ? k.value + ', ' + kw : kw;
+    window.modweebSaveAiDraft?.();
     modweebShowStatus('تمت الإضافة: ' + kw, 1500);
 }
 function seoApplyToArticle(){
@@ -2460,6 +2516,7 @@ function seoApplyToArticle(){
     if (t) { const f = document.getElementById('bloggerPostTitle'); if (f) { f.value = t; n++; } }
     if (d) { const f = document.getElementById('bloggerMetaDescription'); if (f) { f.value = d; n++; } }
     if (MW_SLUG_ENABLED && s) { const f = document.getElementById('bloggerPostSlug'); if (f) { f.value = s; n++; } }
+    window.modweebSaveBloggerDraft?.();
     modweebShowStatus('تم تطبيق ' + n + ' عنصر');
     closeSheet('seoAssistantSheet');
 }
@@ -3047,8 +3104,13 @@ function buildBloggerPostPayload({blogId, postType, title, labels, content}){
     return payload;
 }
 
-async function publishToBlogger(retry){
+async function publishToBlogger(retry, internalState){
     if (retry === undefined) retry = 0;
+    const isInternalRetry = !!(internalState && internalState.internal === true);
+    if (!isInternalRetry && window.modweebPublishInProgress) {
+        modweebShowStatus('النشر جارٍ بالفعل؛ انتظر اكتمال العملية قبل إعادة المحاولة', 3500);
+        return;
+    }
     if (!window.modweebCrypto?.isUnlocked?.()) {
         modweebShowStatus('الخزنة مقفلة؛ افتحها من إعدادات Blogger ثم أعد النشر.', 5000);
         window.openBloggerSettingsFromPublish?.();
@@ -3066,9 +3128,18 @@ async function publishToBlogger(retry){
     if (!modweebArticleHTML || !modweebArticleHTML.trim()) generateFullHTML();
     if (!modweebArticleHTML || !modweebArticleHTML.trim()) { showFailurePopup('لا يوجد محتوى'); return; }
     const publishBtn = document.querySelector('#bloggerPublishSheet .action-btn.primary');
-    const origHTML = publishBtn ? publishBtn.innerHTML : '';
-    if (publishBtn) { publishBtn.disabled = true; publishBtn.innerHTML = 'جاري النشر...'; }
+    const origHTML = isInternalRetry ? internalState.originalHTML : (publishBtn ? publishBtn.innerHTML : '');
+    if (!isInternalRetry) {
+        window.modweebPublishInProgress = true;
+        if (publishBtn) {
+            publishBtn.disabled = true;
+            publishBtn.innerHTML = 'جارٍ النشر…';
+            publishBtn.setAttribute('aria-busy', 'true');
+        }
+        modweebShowStatus('جاري تجهيز المقال والتحقق من الاتصال ببلوجر…', 3000);
+    }
     try {
+        modweebShowStatus('جارٍ التحقق من المدونة وإرسال المقال…', 3000);
         const token = await getValidAccessToken();
         if (!token) throw new Error(lastBloggerAuthError || 'تعذر الحصول على صلاحية صالحة.');
         const resolvedBlog = await resolveBloggerId(token, blogId);
@@ -3081,7 +3152,7 @@ async function publishToBlogger(retry){
         if (BLOGGER_CONFIG.API_KEY) apiUrl.searchParams.set('key', BLOGGER_CONFIG.API_KEY);
         const r = await fetch(apiUrl.toString(), { method: 'POST', headers: {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'}, body: JSON.stringify(postData) });
         if (r.status === 401 && retry === 0) {
-            if (await refreshAccessToken()) { if (publishBtn){publishBtn.innerHTML=origHTML;publishBtn.disabled=false;} return await publishToBlogger(1); }
+            if (await refreshAccessToken()) return await publishToBlogger(1, {internal:true, originalHTML:origHTML});
             throw new Error(lastBloggerAuthError || 'فشل تجديد الصلاحية.');
         }
         let result = await r.json();
@@ -3111,7 +3182,14 @@ async function publishToBlogger(retry){
         showFailurePopup('فشل النشر: ' + e.message);
         modweebShowStatus('فشل النشر: ' + e.message, 5000);
     } finally {
-        if (publishBtn) { publishBtn.innerHTML = origHTML; publishBtn.disabled = false; }
+        if (!isInternalRetry) {
+            window.modweebPublishInProgress = false;
+            if (publishBtn) {
+                publishBtn.innerHTML = origHTML;
+                publishBtn.disabled = false;
+                publishBtn.removeAttribute('aria-busy');
+            }
+        }
     }
 }
 
@@ -3180,7 +3258,7 @@ if (cr && !cr.value.trim()) {
 (function initBloggerDraftPersistence(){
   'use strict';
   const KEY = 'modweebBloggerDraft';
-  const FIELDS = {bloggerBlogId:'blogId', bloggerPostType:'postType', bloggerPostTitle:'title', bloggerPostLabels:'labels', bloggerMetaDescription:'meta'};
+  const FIELDS = {bloggerBlogId:'blogId', bloggerPostType:'postType', bloggerPostTitle:'title', bloggerPostSlug:'slug', bloggerPostLabels:'labels', bloggerMetaDescription:'meta'};
   function read(){ try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(e){ return {}; } }
   function save(){
     const data = {};
@@ -3208,6 +3286,83 @@ if (cr && !cr.value.trim()) {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
 })();
 
+/* حفظ حقول التوليد غير السرية محليًا؛ لا تُخزّن مفاتيح API أو بيانات الخزنة هنا. */
+(function initAIDraftPersistence(){
+    'use strict';
+    const KEY = 'modweebAiDraft';
+    const FIELD_IDS = [
+        'aiMainKeyword','aiTopic','aiKeywords','aiCustomRequest','aiTone','aiSize',
+        'aiLanguage','aiCountry','aiPov','aiReadingEase','aiArticleType','aiOpening',
+        'aiHasTables','aiHasKeyPoints','aiHasImages','aiHasYoutube','aiYoutubeReference',
+        'aiHasConclusion','aiHasH3','aiHasLists','aiHasQuotes','aiHasInstructions',
+        'aiHasBold','aiHasItalics','aiHasMark','aiHasNotes','aiHasAlerts','aiHasBlur',
+        'aiHasAccordionVariants','aiHasCode','aiImagePrompt','aiImageModel','aiImageRatio',
+        'smartPromptInput','smartEditPrompt','smartContextTopic','articleOutlineTopic',
+        'articleOutlineKeyword','articleOutlineTitle','articleOutlineFaqQuestions'
+    ];
+    const fields = new Set(FIELD_IDS);
+    let saveTimer = 0;
+    function read(){ try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(e){ return {}; } }
+    function save(){
+        const data = {fields:{}, writingMode:window._aiWritingMode || 'default'};
+        FIELD_IDS.forEach(id => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            data.fields[id] = el.type === 'checkbox' ? el.checked : el.value;
+        });
+        try { localStorage.setItem(KEY, JSON.stringify(data)); } catch(e){}
+    }
+    function scheduleSave(){
+        window.clearTimeout(saveTimer);
+        saveTimer = window.setTimeout(() => { saveTimer = 0; save(); }, 250);
+    }
+    function restore(){
+        const data = read();
+        if (!data || !data.fields) return;
+        FIELD_IDS.forEach(id => {
+            const el = document.getElementById(id);
+            if (!el || !(id in data.fields)) return;
+            if (el.type === 'checkbox') el.checked = Boolean(data.fields[id]);
+            else if (typeof data.fields[id] === 'string') el.value = data.fields[id];
+        });
+        const mode = typeof data.writingMode === 'string' ? data.writingMode : 'default';
+        const buttons = Array.from(document.querySelectorAll('.writing-mode-btn'));
+        if (buttons.some(button => button.dataset.mode === mode)) {
+            window._aiWritingMode = mode;
+            buttons.forEach(button => {
+                const selected = button.dataset.mode === mode;
+                button.classList.toggle('active', selected);
+                button.setAttribute('aria-pressed', String(selected));
+            });
+        }
+    }
+    function bind(){
+        const onFieldChange = event => {
+            const target = event.target;
+            if (target instanceof Element && fields.has(target.id)) {
+                if (event.type === 'change') { window.clearTimeout(saveTimer); saveTimer = 0; save(); }
+                else scheduleSave();
+            }
+        };
+        document.addEventListener('input', onFieldChange);
+        document.addEventListener('change', onFieldChange);
+        document.addEventListener('click', event => {
+            const target = event.target;
+            if (target instanceof Element && target.closest('.writing-mode-btn')) {
+                window.clearTimeout(saveTimer); saveTimer = 0; save();
+            }
+        });
+        window.addEventListener('pagehide', save);
+        restore();
+    }
+    window.modweebSaveAiDraft = save;
+    window.modweebClearAiDraft = function(){
+        window.clearTimeout(saveTimer); saveTimer = 0;
+        try { localStorage.removeItem(KEY); } catch(e){}
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
+})();
+
 /* ============ تتبّع تغييرات المقال + تنظيف المدخلات المؤقتة بعد النشر ============ */
 (function initPublishTempCleanup(){
     window.modweebArticleDirty = window.modweebArticleDirty || false;
@@ -3230,10 +3385,11 @@ if (cr && !cr.value.trim()) {
             const el = document.getElementById(id);
             if (el) el.value = '';
         });
-        ['smartPromptInput','smartEditPrompt','smartContextTopic','articleOutlineTopic','articleOutlineKeyword','articleOutlineTitle','articleOutlineFaqQuestions'].forEach(function(id){
+        ['aiMainKeyword','aiTopic','aiKeywords','aiCustomRequest','aiYoutubeReference','aiImagePrompt','smartPromptInput','smartEditPrompt','smartContextTopic','articleOutlineTopic','articleOutlineKeyword','articleOutlineTitle','articleOutlineFaqQuestions'].forEach(function(id){
             const el = document.getElementById(id);
             if (el) el.value = '';
         });
+        window.modweebClearAiDraft?.();
         const preview = document.getElementById('smartResultPreview');
         if (preview) preview.style.display = 'none';
         const content = document.getElementById('smartResultContent');
@@ -3245,6 +3401,7 @@ if (cr && !cr.value.trim()) {
         window._smartLastHTML = '';
         window._smartLastResult = null;
         window._articleOutlineDraft = null;
+        window.modweebArticleDirty = false;
         try { window.modweebClearSmartChat?.(); } catch(e){}
     };
 })();

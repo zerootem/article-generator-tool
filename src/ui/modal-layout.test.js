@@ -4,7 +4,9 @@ import { runInNewContext } from 'node:vm';
 
 const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 const main = readFileSync(new URL('../main.ts', import.meta.url), 'utf8');
+const modalDensity = readFileSync(new URL('./modal-density.ts', import.meta.url), 'utf8');
 const core = readFileSync(new URL('../../public/assets/js/legacy/10-app-core.js', import.meta.url), 'utf8');
+const integrations = readFileSync(new URL('../../public/assets/js/legacy/20-editor-and-integrations.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../styles/app.css', import.meta.url), 'utf8');
 
 const element = (id, tab) => ({
@@ -99,6 +101,46 @@ describe('modal navigation and compact footer regressions', () => {
     expect(css).toContain('html body #aiPopup #aiGeneratePanel .ai-form-section .sheet-field input:focus');
     expect(css).toContain('html body #aiPopup #aiGeneratePanel #aiCustomRequest { min-height: 72px;');
     expect(css).toContain('grid-template-columns:repeat(4,minmax(0,1fr));gap:6px');
+  });
+  it('adapts open sheets to the visual viewport while preserving their default dimensions', () => {
+    expect(css).toContain('.ai-bottom-sheet,.bb-sheet{position:fixed;bottom:0;left:0;right:0;height:80vh!important;max-height:80vh!important;');
+    expect(css).toContain('html.mw-visual-viewport-active .ai-bottom-sheet:not(.unified-element-sheet)');
+    expect(css).toContain('height:min(80vh,var(--mw-visible-viewport-height,100dvh))!important');
+    expect(modalDensity).toContain('window.visualViewport');
+    expect(modalDensity).toContain("root.style.setProperty('--mw-visible-viewport-height'");
+  });
+  it('announces generation progress and protects against a second concurrent generation', () => {
+    const generation = core.slice(core.indexOf('async function aiGenerateArticle()'), core.indexOf('function aiSelectTitle('));
+    expect(html).toContain('id="aiProgressBar" class="ai-progress-under-header" role="status" aria-live="polite"');
+    expect(generation).toContain('window.modweebArticleGenerationInProgress');
+    expect(generation).toContain("btn.setAttribute('aria-busy', 'true')");
+    expect(generation).toContain('window.modweebArticleGenerationInProgress = false');
+  });
+  it('persists only non-secret AI form fields and removes their draft during publish cleanup', () => {
+    expect(core).toContain("const KEY = 'modweebAiDraft'");
+    expect(core).toContain("'aiCustomRequest'");
+    expect(core).toContain("'smartPromptInput'");
+    expect(core).toContain("'aiHasConclusion'");
+    expect(core).toContain("'aiImagePrompt'");
+    expect(core).toContain("bloggerPostSlug:'slug'");
+    expect(core).toContain('window.modweebClearAiDraft?.();');
+    expect(core).toContain("['aiMainKeyword','aiTopic','aiKeywords','aiCustomRequest'");
+    expect(core).not.toContain("'apiKey','aiCustomRequest'");
+  });
+  it('clears the unsaved flag only after the editor data is stored successfully', () => {
+    const save = integrations.slice(integrations.indexOf('window.saveToLocalStorage = function(){'), integrations.indexOf('window.updateBlock = function', integrations.indexOf('window.saveToLocalStorage = function(){')));
+    expect(save).toContain("localStorage.setItem('modweebGeneratorV2'");
+    expect(save).toContain('window.modweebArticleDirty = false;');
+  });
+  it('persists Blogger fields changed through title, label and meta suggestion pickers', () => {
+    for (const name of ['function pickTitle(t)', 'function pickLabel(label)', 'function pickMeta(meta)']) {
+      const start = integrations.indexOf(name);
+      const end = integrations.indexOf('\n}', start) + 2;
+      expect(integrations.slice(start, end)).toContain('window.modweebSaveBloggerDraft?.();');
+    }
+  });
+  it('uses a light-theme primary accent with AA contrast for small labels', () => {
+    expect(css).toContain(':root{--lLinkC:#2563eb;--lHeaderB:#2563eb}');
   });
   it('keeps modal field focus to the normal border weight without a broad glow', () => {
     const focusRules = css.slice(css.indexOf('/* Keep focused fields at their normal border weight'));

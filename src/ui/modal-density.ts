@@ -4,6 +4,19 @@ export function boundedFieldHeight(contentHeight: number, minHeight: number, vie
   return Math.ceil(Math.max(minHeight, Math.min(contentHeight, cap)));
 }
 
+export function modalViewportMetrics(visualHeight: number, visualTop: number, fallbackHeight: number): { height: number; top: number } {
+  const fallback = Number.isFinite(fallbackHeight) && fallbackHeight > 0 ? fallbackHeight : 1;
+  const height = Number.isFinite(visualHeight) && visualHeight > 0 ? visualHeight : fallback;
+  const top = Number.isFinite(visualTop) && visualTop > 0 ? visualTop : 0;
+  return { height: Math.round(height), top: Math.round(top) };
+}
+
+export function viewportNeedsAdaptation(visualHeight: number, layoutHeight: number, visualTop: number, screenHeight: number, mobileKeyboardFocus: boolean): boolean {
+  if (Number.isFinite(visualTop) && visualTop > 1) return true;
+  if (Number.isFinite(visualHeight) && Number.isFinite(layoutHeight) && layoutHeight - visualHeight > 80) return true;
+  return mobileKeyboardFocus && Number.isFinite(screenHeight) && screenHeight > 0 && Number.isFinite(visualHeight) && visualHeight < screenHeight * 0.78;
+}
+
 /** Returns the focusable index to wrap to, or null when native Tab order can continue. */
 export function tabCycleIndex(count: number, activeIndex: number, shiftKey: boolean): number | null {
   if (count <= 0) return null;
@@ -31,8 +44,28 @@ export function installModalDensity(): void {
   let lastActiveSheet: HTMLElement | null = null;
   let returnFocus: HTMLElement | null = null;
   const activeSheet = (): HTMLElement | null => {
-    const openSheets = document.querySelectorAll<HTMLElement>('.ai-bottom-sheet.show');
+    const openSheets = document.querySelectorAll<HTMLElement>('.ai-bottom-sheet.show, .bb-sheet.show');
     return openSheets.length ? openSheets[openSheets.length - 1] : null;
+  };
+  const syncModalViewport = () => {
+    const root = document.documentElement;
+    const sheet = activeSheet();
+    const viewport = window.visualViewport;
+    if (!sheet || !viewport) {
+      root.classList.remove('mw-visual-viewport-active');
+      return;
+    }
+    const activeElement = document.activeElement;
+    const editableFocus = activeElement instanceof HTMLElement && sheet.contains(activeElement) && activeElement.matches('input:not([type="hidden"]),textarea,select,[contenteditable="true"]');
+    const mobileKeyboardFocus = !!editableFocus && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse) and (max-width: 700px)').matches;
+    if (!viewportNeedsAdaptation(viewport.height, window.innerHeight, viewport.offsetTop, window.screen?.height || 0, mobileKeyboardFocus)) {
+      root.classList.remove('mw-visual-viewport-active');
+      return;
+    }
+    const metrics = modalViewportMetrics(viewport.height, viewport.offsetTop, window.innerHeight);
+    root.style.setProperty('--mw-visible-viewport-height', `${metrics.height}px`);
+    root.style.setProperty('--mw-visible-viewport-top', `${metrics.top}px`);
+    root.classList.add('mw-visual-viewport-active');
   };
   const focusDialogHeading = (sheet: HTMLElement) => {
     const target = sheet.querySelector<HTMLElement>('.sheet-header h3') || sheet;
@@ -101,7 +134,7 @@ export function installModalDensity(): void {
     const min = Number.parseFloat(getComputedStyle(field).minHeight) || 54;
     field.style.height = 'auto';
     const measured = field.scrollHeight + 2;
-    const height = boundedFieldHeight(measured, min, window.innerHeight);
+    const height = boundedFieldHeight(measured, min, window.visualViewport?.height || window.innerHeight);
     field.style.height = `${height}px`;
     field.style.overflowY = measured > height ? 'auto' : 'hidden';
   };
@@ -110,6 +143,7 @@ export function installModalDensity(): void {
     const sheets = Array.from(document.querySelectorAll<HTMLElement>('.ai-bottom-sheet'));
     const openSheets = sheets.filter(sheet => sheet.classList.contains('show'));
     const active = openSheets.length ? openSheets[openSheets.length - 1] : null;
+    syncModalViewport();
     sheets.forEach(sheet => {
       const title = sheet.querySelector<HTMLElement>('.sheet-header h3');
       if (title && !title.id) title.id = `${sheet.id}Title`;
@@ -136,6 +170,9 @@ export function installModalDensity(): void {
         }
         button.querySelectorAll('svg').forEach(svg => svg.setAttribute('aria-hidden', 'true'));
       });
+      sheet.querySelectorAll<HTMLButtonElement>('.writing-mode-btn').forEach(button => {
+        button.setAttribute('aria-pressed', String(button.classList.contains('active')));
+      });
       if (sheet.classList.contains('show')) sheet.querySelectorAll<HTMLTextAreaElement>('textarea').forEach(resizeField);
       sheet.querySelectorAll<HTMLElement>('.tmpl-card, .export-card').forEach(card => {
         card.setAttribute('role', 'button');
@@ -148,6 +185,10 @@ export function installModalDensity(): void {
     if (scheduled) return;
     scheduled = true;
     requestAnimationFrame(refresh);
+  };
+  const handleViewportChange = () => {
+    syncModalViewport();
+    schedule();
   };
   document.addEventListener('input', event => {
     const target = event.target;
@@ -165,7 +206,9 @@ export function installModalDensity(): void {
     subtree: true, childList: true, attributes: true,
     attributeFilter: ['class', 'hidden', 'open'],
   });
-  window.addEventListener('resize', schedule);
-  window.addEventListener('modweebSheetOpened', schedule);
+  window.addEventListener('resize', handleViewportChange);
+  window.visualViewport?.addEventListener('resize', handleViewportChange);
+  window.visualViewport?.addEventListener('scroll', handleViewportChange);
+  window.addEventListener('modweebSheetOpened', handleViewportChange);
   refresh();
 }

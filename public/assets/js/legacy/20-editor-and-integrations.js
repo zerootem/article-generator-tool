@@ -619,6 +619,7 @@ window.closeAllModweebMenus = function(){
     window.saveToLocalStorage = function(){
       try {
         localStorage.setItem('modweebGeneratorV2', JSON.stringify({blocks: modweebBlocks, html: state.editor ? state.editor.value : modweebArticleHTML, timestamp: Date.now()}));
+        window.modweebArticleDirty = false;
         const st = document.getElementById('mwFooterSave');
         if (st) { st.textContent = 'محفوظ'; st.className = 'mw-status saved'; }
         modweebShowStatus('تم حفظ المقال');
@@ -1416,6 +1417,7 @@ function pickTitle(t) {
     document.getElementById('bloggerPostTitle').value = t;
     document.getElementById('suggestTitles').classList.remove('show');
     modweebAutoSlug(t, true);
+    window.modweebSaveBloggerDraft?.();
     modweebShowStatus(' تم اختيار العنوان');
 }
 
@@ -1480,6 +1482,7 @@ function pickLabel(label) {
     const current = input.value.split(',').map(s => s.trim()).filter(Boolean);
     if (!current.includes(label)) current.push(label);
     input.value = current.join(', ');
+    window.modweebSaveBloggerDraft?.();
     modweebShowStatus(' تمت الإضافة: ' + label, 1200);
 }
 
@@ -1542,6 +1545,7 @@ if (!suggestions.length) {
 function pickMeta(meta) {
     document.getElementById('bloggerMetaDescription').value = meta;
     document.getElementById('suggestMeta').classList.remove('show');
+    window.modweebSaveBloggerDraft?.();
     modweebShowStatus(' تم اختيار الوصف');
 }
 

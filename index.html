@@ -877,8 +877,8 @@
     <h3>مركز الذكاء الاصطناعي</h3>
     <div class="sheet-head-actions"><button type="button" id="generationLogBtn" class="sheet-icon-button" aria-label="سجل عمليات التوليد" title="سجل عمليات التوليد" onclick="modweebOpenGenerationLog()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/><path d="M3 5v4h4"/></svg></button><button type="button" id="aiSettingsToggle" class="sheet-icon-button" aria-label="إعدادات ومفاتيح الذكاء الاصطناعي" title="إعدادات ومفاتيح AI" aria-controls="aiSettingsPanel" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="5"/><path d="m11.5 11.5 9-9"/><path d="m16 7 2 2"/><path d="m18.5 4.5 2 2"/></svg></button><button class="sheet-close-btn" onclick="closeAIPopup()" aria-label="إغلاق"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
   </div>
-  <div id="aiProgressBar" class="ai-progress-under-header" style="display:none;padding:8px 14px 0;">
-    <div class="ai-progress-head"><span id="aiProgressText">جاري توليد المقال...</span><span id="aiProgressPercent" class="ai-progress-percent">0%</span></div>
+  <div id="aiProgressBar" class="ai-progress-under-header" role="status" aria-live="polite" aria-busy="false" style="display:none;padding:8px 14px 0;">
+    <div class="ai-progress-head"><span id="aiProgressText" aria-live="polite">جاري توليد المقال...</span><span id="aiProgressPercent" class="ai-progress-percent">0%</span></div>
     <div class="ai-progress-track"><div id="aiProgressFill" class="ai-progress-fill" style="width:0%"></div></div>
     <div id="aiProgressStages" class="ai-progress-stages" aria-label="مراحل التوليد"></div>
     <div id="aiProgressDetail" class="ai-progress-detail">قد يستغرق التوليد بعض الوقت</div>
