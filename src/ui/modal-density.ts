@@ -4,6 +4,15 @@ export function boundedFieldHeight(contentHeight: number, minHeight: number, vie
   return Math.ceil(Math.max(minHeight, Math.min(contentHeight, cap)));
 }
 
+/** Returns the focusable index to wrap to, or null when native Tab order can continue. */
+export function tabCycleIndex(count: number, activeIndex: number, shiftKey: boolean): number | null {
+  if (count <= 0) return null;
+  if (activeIndex < 0) return shiftKey ? count - 1 : 0;
+  if (shiftKey && activeIndex === 0) return count - 1;
+  if (!shiftKey && activeIndex === count - 1) return 0;
+  return null;
+}
+
 const shortLabels: Record<string, string> = {
   'رجوع للتوليد': 'رجوع',
   'العودة للنشر': 'رجوع',
@@ -19,6 +28,73 @@ const shortLabels: Record<string, string> = {
 
 export function installModalDensity(): void {
   let scheduled = false;
+  let lastActiveSheet: HTMLElement | null = null;
+  let returnFocus: HTMLElement | null = null;
+  const activeSheet = (): HTMLElement | null => {
+    const openSheets = document.querySelectorAll<HTMLElement>('.ai-bottom-sheet.show');
+    return openSheets.length ? openSheets[openSheets.length - 1] : null;
+  };
+  const focusDialogHeading = (sheet: HTMLElement) => {
+    const target = sheet.querySelector<HTMLElement>('.sheet-header h3') || sheet;
+    if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+  };
+  const syncDialogFocus = () => {
+    const next = activeSheet();
+    if (next === lastActiveSheet) return;
+    const previous = lastActiveSheet;
+    if (!previous && next) {
+      const focused = document.activeElement;
+      returnFocus = focused instanceof HTMLElement && focused !== document.body && !next.contains(focused) ? focused : null;
+    }
+    lastActiveSheet = next;
+    if (next) {
+      focusDialogHeading(next);
+    } else if (previous) {
+      const restore = returnFocus;
+      returnFocus = null;
+      if (restore?.isConnected && !restore.hasAttribute('disabled')) restore.focus({ preventScroll: true });
+    }
+  };
+  const handleDialogKeys = (event: KeyboardEvent) => {
+    const sheet = activeSheet();
+    if (!sheet) return;
+    if (event.key === 'Escape' && !event.isComposing) {
+      if (sheet.id === 'unifiedElementSheet' && sheet.querySelector('.unified-menu.open')) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (sheet.id === 'unifiedElementSheet') {
+        (window as Window & { modweebShowStatus?: (message: string, duration?: number) => void }).modweebShowStatus?.('احفظ العنصر أو استخدم «إلغاء» لإغلاقه دون حفظ التغييرات');
+        return;
+      }
+      const closeButton = sheet.querySelector<HTMLButtonElement>('.sheet-close-btn:not(:disabled)');
+      if (closeButton) {
+        closeButton.click();
+        return;
+      }
+      const appWindow = window as Window & { closeSheet?: (id: string) => void; closeAllSheets?: () => void };
+      if (appWindow.closeSheet && sheet.id) appWindow.closeSheet(sheet.id);
+      else if (appWindow.closeAllSheets) appWindow.closeAllSheets();
+      else sheet.classList.remove('show');
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const selector = 'a[href], area[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), summary, [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+    const focusable = Array.from(sheet.querySelectorAll<HTMLElement>(selector)).filter(element =>
+      !element.closest('[hidden], [aria-hidden="true"]') && element.getClientRects().length > 0,
+    );
+    if (!focusable.length) {
+      event.preventDefault();
+      focusDialogHeading(sheet);
+      return;
+    }
+    const index = focusable.indexOf(document.activeElement as HTMLElement);
+    const wrapIndex = tabCycleIndex(focusable.length, index, event.shiftKey);
+    if (wrapIndex !== null) {
+      event.preventDefault();
+      focusable[wrapIndex].focus();
+    }
+  };
   const resizeField = (field: HTMLTextAreaElement) => {
     if (!field.getClientRects().length || field.closest('[hidden]') || field.id === 'unifiedRawHTML') return;
     if (!field.classList.contains('modal-autogrow')) field.classList.add('modal-autogrow');
@@ -31,12 +107,15 @@ export function installModalDensity(): void {
   };
   const refresh = () => {
     scheduled = false;
-    document.querySelectorAll<HTMLElement>('.ai-bottom-sheet').forEach(sheet => {
+    const sheets = Array.from(document.querySelectorAll<HTMLElement>('.ai-bottom-sheet'));
+    const openSheets = sheets.filter(sheet => sheet.classList.contains('show'));
+    const active = openSheets.length ? openSheets[openSheets.length - 1] : null;
+    sheets.forEach(sheet => {
       const title = sheet.querySelector<HTMLElement>('.sheet-header h3');
       if (title && !title.id) title.id = `${sheet.id}Title`;
       sheet.setAttribute('role', 'dialog');
-      sheet.setAttribute('aria-modal', 'true');
-      sheet.setAttribute('aria-hidden', String(!sheet.classList.contains('show')));
+      sheet.setAttribute('aria-modal', String(sheet === active));
+      sheet.setAttribute('aria-hidden', String(sheet !== active));
       if (title) sheet.setAttribute('aria-labelledby', title.id);
       sheet.querySelectorAll<HTMLButtonElement>('button').forEach(button => {
         if (button.classList.contains('sheet-close-btn')) {
@@ -63,6 +142,7 @@ export function installModalDensity(): void {
         card.tabIndex = 0;
       });
     });
+    syncDialogFocus();
   };
   const schedule = () => {
     if (scheduled) return;
@@ -80,6 +160,7 @@ export function installModalDensity(): void {
     event.preventDefault();
     target.click();
   });
+  document.addEventListener('keydown', handleDialogKeys, true);
   new MutationObserver(schedule).observe(document.body, {
     subtree: true, childList: true, attributes: true,
     attributeFilter: ['class', 'hidden', 'open'],

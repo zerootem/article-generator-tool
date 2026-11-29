@@ -976,6 +976,12 @@ button#btnAiSlug:disabled svg {
 .sheet-icon-button:active { transform: scale(.96); }
 .sheet-icon-button:focus-visible,
 .sheet-back-footer-btn:focus-visible { outline: 2px solid var(--linkC); outline-offset: 2px; }
+html body .modweeb-generator :is(button, a, input, select, textarea, summary, [role="button"], [tabindex="0"]):focus-visible,
+html body .ai-bottom-sheet :is(button, a, input, select, textarea, summary, [role="button"], [tabindex="0"]):focus-visible {
+  outline: 2px solid var(--linkC) !important;
+  outline-offset: 2px;
+}
+html body .ai-bottom-sheet .sheet-header h3[tabindex="-1"]:focus { outline: none; }
 .sheet-icon-button svg {
   width: 16px;
   height: 16px;

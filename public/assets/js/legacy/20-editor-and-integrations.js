@@ -839,7 +839,7 @@ document.addEventListener('click', e => {
 
 /* إغلاق عند الضغط على Escape + اختصار Ctrl+S */
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { closeMenus(); if (state.draft || state.rawHTMLDraft !== null) discardDraft(); }
+  if (e.key === 'Escape') closeMenus();
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); window.saveToLocalStorage(); }
 });
 
