@@ -689,33 +689,33 @@
 <div id="generalChatSheet" class="ai-bottom-sheet general-chat-sheet" role="dialog" aria-modal="true" aria-labelledby="generalChatTitle" dir="rtl">
   <header class="general-chat-header">
     <div class="general-chat-head-main">
-      <button type="button" id="generalChatHistoryToggle" class="sheet-icon-button general-chat-mobile-history" aria-label="سجل المحادثات" title="سجل المحادثات"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+      <button type="button" id="generalChatHistoryToggle" class="sheet-icon-button general-chat-panel-trigger" aria-label="سجل المحادثات" title="سجل المحادثات" aria-controls="generalChatHistoryMenu" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
       <span class="general-chat-brand-mark" aria-hidden="true">✦</span>
       <div class="general-chat-title-wrap"><h3 id="generalChatTitle">دردشة عامة</h3><span id="generalChatModelStatus" class="general-chat-model-status">النموذج النشط</span></div>
     </div>
     <div class="general-chat-header-actions">
       <button type="button" id="generalChatNewBtn" class="sheet-icon-button" aria-label="محادثة جديدة" title="محادثة جديدة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-      <button type="button" id="generalChatSettingsBtn" class="sheet-icon-button" aria-label="إعدادات الدردشة" title="الإعدادات"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2A1.7 1.7 0 0 0 7.8 17l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2A1.7 1.7 0 0 0 5.4 5.8l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2A1.7 1.7 0 0 0 17 3.4l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z"/></svg></button>
+      <button type="button" id="generalChatSettingsBtn" class="sheet-icon-button general-chat-panel-trigger" aria-label="إعدادات الدردشة" title="الإعدادات" aria-controls="generalChatSettingsPanel" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2A1.7 1.7 0 0 0 7.8 17l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2A1.7 1.7 0 0 0 5.4 5.8l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2A1.7 1.7 0 0 0 17 3.4l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z"/></svg></button>
       <button type="button" id="generalChatFullscreenBtn" class="sheet-icon-button" aria-label="ملء الشاشة" title="ملء الشاشة" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3"/></svg></button>
       <button type="button" class="sheet-close-btn" onclick="closeSheet('generalChatSheet')" aria-label="إغلاق الدردشة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     </div>
-  </header>
-  <div class="general-chat-layout">
-    <aside class="general-chat-sidebar" aria-label="سجل المحادثات">
-      <div class="general-chat-sidebar-head"><strong>سجل المحادثات</strong><button type="button" class="general-chat-sidebar-new" onclick="generalChatNewThread()">+ جديدة</button></div>
+    <section id="generalChatHistoryMenu" class="general-chat-popover general-chat-history-menu" hidden aria-label="سجل المحادثات" role="dialog">
+      <div class="general-chat-history-menu-head"><strong>سجل المحادثات</strong><div><button type="button" id="generalChatHistoryNewBtn" class="general-chat-history-new">+ جديدة</button><button type="button" id="generalChatHistoryCloseBtn" class="general-chat-history-close" aria-label="إغلاق القائمة" title="إغلاق القائمة">×</button></div></div>
       <div id="generalChatHistory" class="general-chat-history"></div>
       <p class="general-chat-local-note">تُحفظ الجلسات ونصوص الملفات على هذا المتصفح فقط؛ الصور المرفقة لا تبقى بعد إغلاق الصفحة.</p>
-    </aside>
+    </section>
+  </header>
+  <div class="general-chat-layout">
     <main class="general-chat-main">
       <div id="generalChatStatus" class="general-chat-status" role="status" aria-live="polite"></div>
-      <section id="generalChatSettingsPanel" class="general-chat-popover general-chat-settings" hidden aria-label="إعدادات الدردشة">
+      <section id="generalChatSettingsPanel" class="general-chat-popover general-chat-settings" hidden aria-label="إعدادات الدردشة" role="dialog">
         <div class="general-chat-popover-head"><strong>إعدادات المحادثة</strong><button type="button" id="generalChatSettingsClose" aria-label="إغلاق الإعدادات">×</button></div>
         <div class="general-chat-setting-row"><label for="generalChatAnalysisDepth">عمق التفكير والتحليل</label><select id="generalChatAnalysisDepth" class="ai-gen-select"><option value="balanced">متوازن</option><option value="deep">أعمق وأكثر تفصيلاً</option></select><small id="generalChatDepthHint">يعتمد الاستدلال الفعلي على النموذج النشط.</small></div>
         <label class="general-chat-search-setting"><input id="generalChatWebSearch" type="checkbox"><span><strong>بحث موثق على الويب</strong><small id="generalChatSearchHint">يظهر عند توافق النموذج المحدد.</small></span></label>
         <div class="general-chat-setting-row"><label for="generalChatCustomInstructions">تعليمات مخصصة</label><textarea id="generalChatCustomInstructions" rows="3" maxlength="3000" placeholder="مثال: أجب بإيجاز وبأسلوب مهني."></textarea></div>
         <div class="general-chat-settings-foot"><span id="generalChatModelStatusCopy"></span><button type="button" id="generalChatModelSettingsBtn" class="modweeb-gen-btn secondary">إعدادات النموذج والمفاتيح</button></div>
       </section>
-      <section id="generalChatToolsPanel" class="general-chat-popover general-chat-tools" hidden aria-label="أدوات الدردشة">
+      <section id="generalChatToolsPanel" class="general-chat-popover general-chat-tools" hidden aria-label="أدوات الدردشة" role="dialog">
         <div class="general-chat-popover-head"><strong>أدوات إضافية</strong><button type="button" id="generalChatToolsClose" aria-label="إغلاق الأدوات">×</button></div>
         <div class="general-chat-image-tool"><label for="generalChatImagePrompt">إنشاء صورة من وصفك</label><textarea id="generalChatImagePrompt" rows="2" maxlength="500" dir="auto" placeholder="صف الصورة التي تريد إنشاءها..."></textarea><button type="button" id="generalChatGenerateImageBtn" class="modweeb-gen-btn primary">إنشاء صورة</button><small>تُرسل الفكرة إلى خدمة Puter؛ قد يتطلب الاستخدام تسجيل الدخول أو رصيدًا. لا يُدرج الناتج في المقال.</small></div>
         <button type="button" id="generalChatOpenManualSearchBtn" class="modweeb-gen-btn secondary">فتح بحث يدوي</button>
@@ -729,7 +729,7 @@
           <div class="general-chat-composer-actions">
             <input id="generalChatFileInput" type="file" accept=".txt,.md,.csv,.json,.html,.xml,.log,.js,.ts,.jsx,.tsx,.css,.py,.yaml,.yml,.sql,.sh,image/png,image/jpeg,image/webp" multiple hidden>
             <button type="button" id="generalChatAttachBtn" class="sheet-icon-button" aria-label="إرفاق ملفات أو صور" title="إرفاق ملفات أو صور"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.4 11.1-8.9 8.9a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg></button>
-            <button type="button" id="generalChatToolsBtn" class="sheet-icon-button" aria-label="أدوات الدردشة" title="أدوات الدردشة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4m0-12.8L17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="5"/></svg></button>
+            <button type="button" id="generalChatToolsBtn" class="sheet-icon-button general-chat-panel-trigger" aria-label="أدوات الدردشة" title="أدوات الدردشة" aria-controls="generalChatToolsPanel" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4m0-12.8L17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="5"/></svg></button>
             <button type="button" id="generalChatSearchBtn" class="sheet-icon-button" aria-label="فتح بحث يدوي" title="فتح بحث يدوي"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/><path d="M8 11h6M11 8v6"/></svg></button>
             <button type="button" id="generalChatClearBtn" class="sheet-icon-button general-chat-clear" aria-label="حذف المحادثة الحالية" title="حذف المحادثة الحالية"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg></button>
             <button type="button" id="generalChatSendBtn" class="general-chat-send" aria-label="إرسال الرسالة" title="إرسال"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 4 17 8-17 8 3-8-3-8Z"/><path d="M7 12h14"/></svg></button>

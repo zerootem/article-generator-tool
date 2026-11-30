@@ -160,6 +160,7 @@ function createThread(): GeneralChatThread {
   store.threads = store.threads.slice(-MAX_THREADS);
   clearPendingAttachments();
   persistStore();
+  closeGeneralChatPanels();
   const storedThread = store.threads.find((candidate) => candidate.id === thread.id) || thread;
   renderAll();
   (byId('generalChatInput') as HTMLTextAreaElement | null)?.focus({ preventScroll: true });
@@ -372,7 +373,7 @@ function selectThread(id: string): void {
   store.activeThreadId = id;
   clearPendingAttachments();
   persistStore();
-  byId('generalChatSheet')?.classList.remove('history-open');
+  closeGeneralChatPanels();
   renderAll();
 }
 
@@ -655,7 +656,7 @@ async function generateImage(): Promise<void> {
     renderAll();
     setStatus(t('اكتملت الصورة. لم يُرسل أي سياق أو محتوى مقال.'), 'success');
     if (promptInput) promptInput.value = '';
-    byId('generalChatToolsPanel')?.setAttribute('hidden', '');
+    closeGeneralChatPanels();
   } catch (error) {
     setStatus(`${t('تعذر إنشاء الصورة:')} ${error instanceof Error ? error.message : t('خطأ غير معروف')}`, 'error');
   } finally {
@@ -666,38 +667,65 @@ async function generateImage(): Promise<void> {
 
 function openGeneralChat(): void {
   if (!activeThread()) createThread();
+  closeGeneralChatPanels();
   w.openSheet?.('generalChatSheet');
+  syncFullscreenButton();
   updateCapabilities();
   renderAll();
   window.setTimeout(() => (byId('generalChatInput') as HTMLTextAreaElement | null)?.focus({ preventScroll: true }), 80);
 }
 
+const panelTriggerIds: Record<string, string> = {
+  generalChatHistoryMenu: 'generalChatHistoryToggle',
+  generalChatSettingsPanel: 'generalChatSettingsBtn',
+  generalChatToolsPanel: 'generalChatToolsBtn',
+};
+
+function closeGeneralChatPanels(): void {
+  document.querySelectorAll<HTMLElement>('#generalChatSheet .general-chat-popover').forEach((panel) => panel.setAttribute('hidden', ''));
+  Object.values(panelTriggerIds).forEach((id) => byId(id)?.setAttribute('aria-expanded', 'false'));
+}
+
 function togglePanel(id: string): void {
   const target = byId(id);
   if (!target) return;
-  const show = target.hasAttribute('hidden');
-  document.querySelectorAll<HTMLElement>('.general-chat-popover').forEach((panel) => panel.setAttribute('hidden', ''));
-  if (show) target.removeAttribute('hidden');
+  const shouldOpen = target.hasAttribute('hidden');
+  closeGeneralChatPanels();
+  if (shouldOpen) {
+    target.removeAttribute('hidden');
+    byId(panelTriggerIds[id])?.setAttribute('aria-expanded', 'true');
+  }
+}
+
+function syncFullscreenButton(): void {
+  const sheet = byId('generalChatSheet');
+  const button = byId('generalChatFullscreenBtn');
+  if (!sheet || !button) return;
+  const fullscreen = sheet.classList.contains('is-fullscreen');
+  const label = t(fullscreen ? 'تصغير النافذة' : 'ملء الشاشة');
+  button.setAttribute('aria-pressed', String(fullscreen));
+  button.setAttribute('aria-label', label);
+  button.setAttribute('title', label);
 }
 
 function installEvents(): void {
   byId('generalChatNewBtn')?.addEventListener('click', () => createThread());
-  byId('generalChatHistoryToggle')?.addEventListener('click', () => byId('generalChatSheet')?.classList.toggle('history-open'));
-  byId('generalChatFullscreenBtn')?.addEventListener('click', (event) => {
+  byId('generalChatHistoryToggle')?.addEventListener('click', () => togglePanel('generalChatHistoryMenu'));
+  byId('generalChatHistoryNewBtn')?.addEventListener('click', () => createThread());
+  byId('generalChatHistoryCloseBtn')?.addEventListener('click', closeGeneralChatPanels);
+  byId('generalChatFullscreenBtn')?.addEventListener('click', () => {
     const sheet = byId('generalChatSheet');
-    const button = event.currentTarget as HTMLButtonElement;
     if (!sheet) return;
-    const fullscreen = sheet.classList.toggle('is-fullscreen');
-    button.setAttribute('aria-pressed', String(fullscreen));
-    button.title = t(fullscreen ? 'تصغير النافذة' : 'ملء الشاشة');
+    sheet.classList.toggle('is-fullscreen');
+    syncFullscreenButton();
   });
   byId('generalChatSettingsBtn')?.addEventListener('click', () => togglePanel('generalChatSettingsPanel'));
   byId('generalChatToolsBtn')?.addEventListener('click', () => togglePanel('generalChatToolsPanel'));
-  byId('generalChatSettingsClose')?.addEventListener('click', () => byId('generalChatSettingsPanel')?.setAttribute('hidden', ''));
-  byId('generalChatToolsClose')?.addEventListener('click', () => byId('generalChatToolsPanel')?.setAttribute('hidden', ''));
-  byId('generalChatModelSettingsBtn')?.addEventListener('click', () => w.openAIPopup?.());
-  byId('generalChatSearchBtn')?.addEventListener('click', openManualSearch);
-  byId('generalChatOpenManualSearchBtn')?.addEventListener('click', openManualSearch);
+  byId('generalChatSettingsClose')?.addEventListener('click', closeGeneralChatPanels);
+  byId('generalChatToolsClose')?.addEventListener('click', closeGeneralChatPanels);
+  byId('generalChatModelSettingsBtn')?.addEventListener('click', () => { closeGeneralChatPanels(); w.openAIPopup?.(); });
+  byId('generalChatSearchBtn')?.addEventListener('click', () => { closeGeneralChatPanels(); openManualSearch(); });
+  byId('generalChatOpenManualSearchBtn')?.addEventListener('click', () => { closeGeneralChatPanels(); openManualSearch(); });
   byId('generalChatSendBtn')?.addEventListener('click', () => void sendMessage());
   byId('generalChatGenerateImageBtn')?.addEventListener('click', () => void generateImage());
   byId('generalChatClearBtn')?.addEventListener('click', () => { const thread = activeThread(); if (thread) deleteThread(thread.id); });
@@ -738,6 +766,18 @@ function installEvents(): void {
     field.value = button.dataset.generalChatPrompt || '';
     field.focus();
   }));
+  document.addEventListener('click', (event) => {
+    const target = event.target;
+    if (target instanceof Element && (target.closest('.general-chat-popover') || target.closest('.general-chat-panel-trigger'))) return;
+    closeGeneralChatPanels();
+  });
+  window.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || event.isComposing) return;
+    if (!document.querySelector('#generalChatSheet.show .general-chat-popover:not([hidden])')) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    closeGeneralChatPanels();
+  }, true);
   window.addEventListener('modweebSheetOpened', updateCapabilities);
   (byId('aiGenerationMode') as HTMLSelectElement | null)?.addEventListener('change', updateCapabilities);
   (byId('aiagentActiveProviderSelect') as HTMLSelectElement | null)?.addEventListener('change', updateCapabilities);

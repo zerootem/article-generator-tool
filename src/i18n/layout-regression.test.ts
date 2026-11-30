@@ -48,6 +48,8 @@ describe('confirmed interface layout regressions', () => {
     expect(html).toMatch(/<button[^>]*onclick="openGeneralChat\(\)"[^>]*id="generalChatToolbarBtn"[^>]*aria-label="دردشة عامة مستقلة"/);
     expect(html).toContain('id="generalChatSheet"');
     expect(html).toContain('id="generalChatHistory"');
+    expect(html).toContain('id="generalChatHistoryMenu"');
+    expect(html).not.toContain('general-chat-sidebar');
     expect(html).toContain('id="generalChatMessages"');
     expect(html).toContain('id="generalChatSettingsPanel"');
     expect(html).toContain('id="generalChatFileInput"');
@@ -63,11 +65,39 @@ describe('confirmed interface layout regressions', () => {
     expect(legacyAi).toContain("...(opts.jsonMode ? { text: { format: { type: 'json_object' } } } : {})");
     expect(legacyAi).toContain('jsonMode: true');
     expect(css).toContain('#generalChatSheet.general-chat-sheet');
+    expect(css).toContain('.general-chat-history-menu');
+    expect(css).not.toContain('.general-chat-sidebar');
+    expect(css).toContain('height:min(90dvh,860px)');
+    expect(css).toContain('#generalChatSheet.general-chat-sheet.is-fullscreen');
+    expect(css).toContain('#generalChatSheet.general-chat-sheet.show:not(.is-fullscreen)');
+    expect(generalChat).toContain("togglePanel('generalChatHistoryMenu')");
+    expect(generalChat).toContain("byId('generalChatHistoryNewBtn')?.addEventListener");
+    expect(generalChat).toContain("byId('generalChatHistoryCloseBtn')?.addEventListener");
+    expect(generalChat).toContain("window.addEventListener('keydown'");
+    expect(generalChat).toContain('event.stopImmediatePropagation()');
+    expect(generalChat).toContain("sheet.classList.toggle('is-fullscreen')");
+    expect(generalChat).toContain('syncFullscreenButton');
+    expect(css).toContain('html.mw-visual-viewport-active #generalChatSheet.general-chat-sheet.show');
   });
   it('keeps the original compact inline chat actions and composer sizing on phones', () => {
     expect(css).toContain('.smart-chat-actions{display:flex;justify-content:flex-end;gap:6px}');
     expect(css).toContain('.smart-chat-compose textarea{width:100%;resize:vertical;min-height:70px;');
     expect(css).toContain('.smart-chat-messages{display:flex;flex-direction:column;gap:8px;flex:1 1 auto;min-height:160px;max-height:46vh;');
     expect(css).not.toContain('.smart-chat-actions { display: grid; grid-template-columns: 1fr 1fr;');
+  });
+  it('keeps every standalone-chat control wired after replacing the sidebar with a dropdown', () => {
+    const boundButtons = [
+      'generalChatHistoryToggle', 'generalChatHistoryNewBtn', 'generalChatHistoryCloseBtn', 'generalChatNewBtn',
+      'generalChatFullscreenBtn', 'generalChatSettingsBtn', 'generalChatToolsBtn', 'generalChatSettingsClose',
+      'generalChatToolsClose', 'generalChatModelSettingsBtn', 'generalChatSearchBtn', 'generalChatOpenManualSearchBtn',
+      'generalChatSendBtn', 'generalChatGenerateImageBtn', 'generalChatClearBtn',
+    ];
+    for (const id of boundButtons) expect(generalChat).toContain(`byId('${id}')?.addEventListener`);
+    expect(generalChat).toContain("fileInput?.addEventListener('change'");
+    expect(generalChat).toContain("attachButton?.addEventListener('click'");
+    expect(generalChat).toContain("input?.addEventListener('keydown'");
+    expect(html).toContain("onclick=\"closeSheet('generalChatSheet')\"");
+    expect(generalChat).toContain("sheet.classList.toggle('is-fullscreen')");
+    expect(generalChat).toContain("label = t(fullscreen ? 'تصغير النافذة' : 'ملء الشاشة')");
   });
 });

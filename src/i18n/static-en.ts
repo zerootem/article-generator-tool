@@ -530,6 +530,7 @@ export const staticEnglish: Record<string, string> = {
   "دردشة عامة": "General chat",
   "إغلاق الدردشة": "Close chat",
   "سجل المحادثات": "Chat history",
+  "إغلاق القائمة": "Close menu",
   "محادثة جديدة": "New chat",
   "+ جديدة": "+ New",
   "حذف المحادثة": "Delete conversation",
