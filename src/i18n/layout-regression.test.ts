@@ -5,6 +5,8 @@ const root = new URL('../../', import.meta.url);
 const html = readFileSync(new URL('index.html', root), 'utf8');
 const css = readFileSync(new URL('src/styles/app.css', root), 'utf8');
 const locale = readFileSync(new URL('src/i18n/index.ts', root), 'utf8');
+const generalChat = readFileSync(new URL('src/ai/conversation-chat.ts', root), 'utf8');
+const legacyAi = readFileSync(new URL('public/assets/js/legacy/20-editor-and-integrations.js', root), 'utf8');
 describe('confirmed interface layout regressions', () => {
   it('localizes known editor type headers without translating user data', () => {
     expect(translateUiText('إضافة أسئلة شائعة','en')).toBe('Add FAQ');
@@ -42,12 +44,25 @@ describe('confirmed interface layout regressions', () => {
   it('shortens the template return label while preserving its destination and SVG', () => {
     expect(html).toMatch(/onclick="openSheet\('templatesSheet'\)"[^>]*aria-label="العودة إلى مكتبة القوالب"[^>]*>[\s\S]*?<svg[\s\S]*?<span>رجوع<\/span><\/button>/);
   });
-  it('opens the full assistant directly on chat from the dedicated header button', () => {
-    expect(html).toMatch(/<button[^>]*onclick="openSmartAssistant\('chat'\)"[^>]*id="smartChatToolbarBtn"[^>]*aria-label="دردشة الوكيل"/);
+  it('opens a standalone general-chat sheet from the header without replacing the article assistant tabs', () => {
+    expect(html).toMatch(/<button[^>]*onclick="openGeneralChat\(\)"[^>]*id="generalChatToolbarBtn"[^>]*aria-label="دردشة عامة مستقلة"/);
+    expect(html).toContain('id="generalChatSheet"');
+    expect(html).toContain('id="generalChatHistory"');
+    expect(html).toContain('id="generalChatMessages"');
+    expect(html).toContain('id="generalChatSettingsPanel"');
+    expect(html).toContain('id="generalChatFileInput"');
+    expect(html).toContain('id="generalChatGenerateImageBtn"');
+    expect(html).toContain('id="smartAssistantSheet"');
+    expect(html).toContain('id="smartChatMessages"');
     expect(html).toContain("setSmartAssistantTab('assistant',this)");
     expect(html).toContain("setSmartAssistantTab('edit',this)");
     expect(html).toContain("setSmartAssistantTab('chat',this)");
-    expect(html).toContain('id="smartChatMessages"');
+    expect(generalChat).toContain('jsonMode: false');
+    expect(generalChat).toContain('localStorage.setItem(STORAGE_KEY');
+    expect(generalChat).not.toMatch(/unifiedCodeEditor|currentArticleHtml|modweebInsertGeneratedImage|aiTopic/);
+    expect(legacyAi).toContain("...(opts.jsonMode ? { text: { format: { type: 'json_object' } } } : {})");
+    expect(legacyAi).toContain('jsonMode: true');
+    expect(css).toContain('#generalChatSheet.general-chat-sheet');
   });
   it('keeps the original compact inline chat actions and composer sizing on phones', () => {
     expect(css).toContain('.smart-chat-actions{display:flex;justify-content:flex-end;gap:6px}');

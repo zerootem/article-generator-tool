@@ -2893,7 +2893,7 @@ async function callOpenAIResponses(opts){
       { role: 'user', content: userContent }
     ],
     max_output_tokens: Math.min(Number(opts.maxTokens) || 12000, 16000),
-    text: { format: { type: 'json_object' } }
+    ...(opts.jsonMode ? { text: { format: { type: 'json_object' } } } : {})
   };
   if (opts.webSearch) {
     body.tools = [{ type: 'web_search', search_context_size: opts.analysisDepth === 'deep' ? 'high' : 'medium' }];
