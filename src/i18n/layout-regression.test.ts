@@ -67,7 +67,10 @@ describe('confirmed interface layout regressions', () => {
     expect(css).toContain('#generalChatSheet.general-chat-sheet');
     expect(css).toContain('.general-chat-history-menu');
     expect(css).not.toContain('.general-chat-sidebar');
-    expect(css).toContain('height:min(90dvh,860px)');
+    expect(css).toContain('inset-block-end:0!important');
+    expect(css).toContain('height:min(84dvh,760px)');
+    expect(css).toContain('border-radius:18px 18px 0 0');
+    expect(css).not.toContain('inset-block-start:50%!important');
     expect(css).toContain('#generalChatSheet.general-chat-sheet.is-fullscreen');
     expect(css).toContain('#generalChatSheet.general-chat-sheet.show:not(.is-fullscreen)');
     expect(generalChat).toContain("togglePanel('generalChatHistoryMenu')");
@@ -77,7 +80,8 @@ describe('confirmed interface layout regressions', () => {
     expect(generalChat).toContain('event.stopImmediatePropagation()');
     expect(generalChat).toContain("sheet.classList.toggle('is-fullscreen')");
     expect(generalChat).toContain('syncFullscreenButton');
-    expect(css).toContain('html.mw-visual-viewport-active #generalChatSheet.general-chat-sheet.show');
+    expect(css).toContain('html.mw-visual-viewport-active #generalChatSheet.general-chat-sheet.show:not(.is-fullscreen)');
+    expect(css).toContain('html.mw-visual-viewport-active #generalChatSheet.general-chat-sheet.show.is-fullscreen');
   });
   it('keeps the original compact inline chat actions and composer sizing on phones', () => {
     expect(css).toContain('.smart-chat-actions{display:flex;justify-content:flex-end;gap:6px}');
