@@ -253,6 +253,12 @@ bloggerHeaderSettingsToggle?.addEventListener('click', (event) => {
   if (back) back.hidden = name !== 'edit';
   const footer = byId('smartGenerateFooter');
   if (footer) { footer.hidden = false; footer.dataset.mode = name; }
+  const lastResult = (window as any)._smartLastResult || {};
+  const resultMatchesTab = name === 'edit'
+    ? lastResult.mode === 'edit'
+    : name === 'assistant' && lastResult.mode === 'assistant' && !!lastResult.html;
+  const resultPreview = byId('smartResultPreview');
+  if (resultPreview && name !== 'outline') resultPreview.style.display = resultMatchesTab ? 'block' : 'none';
   const generateHidden = name === 'chat';
   const insertMode = byId('smartInsertMode');
   const insertLabel = document.querySelector<HTMLElement>('.smart-insert-mode-label');
@@ -268,10 +274,22 @@ bloggerHeaderSettingsToggle?.addEventListener('click', (event) => {
     insertButton.textContent = name === 'edit' ? 'تطبيق التعديل' : name === 'outline' ? 'اعتماد المخطط' : 'إدراج';
     insertButton.setAttribute('aria-label', name === 'outline' ? 'اعتماد المخطط لاستخدامه عند توليد المقال' : name === 'edit' ? 'تطبيق التعديل على المقال' : 'إدراج النتيجة في المحرر');
     const hasOutline = name === 'outline' && !!(window as any)._articleOutlineDraft;
-    insertButton.style.display = !generateHidden && (name === 'edit' ? !!(window as any)._smartLastHTML : name === 'outline' ? hasOutline : !!(window as any)._smartLastHTML) ? 'inline-flex' : 'none';
+    const hasResult = name === 'edit'
+      ? lastResult.mode === 'edit'
+      : name === 'outline'
+        ? hasOutline
+        : lastResult.mode === 'assistant' && !!lastResult.html;
+    insertButton.style.display = !generateHidden && hasResult ? 'inline-flex' : 'none';
   }
   const copyButton = byId('smartCopyBtn');
-  if (copyButton) copyButton.style.display = !generateHidden && (name === 'outline' && (window as any)._articleOutlineDraft ? true : !!(window as any)._smartLastHTML) ? 'inline-flex' : 'none';
+  if (copyButton) {
+    const hasCopyableResult = name === 'outline'
+      ? !!(window as any)._articleOutlineDraft
+      : name === 'edit'
+        ? lastResult.mode === 'edit'
+        : lastResult.mode === 'assistant' && !!lastResult.html;
+    copyButton.style.display = !generateHidden && hasCopyableResult ? 'inline-flex' : 'none';
+  }
   // Keep the one result/progress component visible in the active work panel.
   if (panel) {
     const progress = byId('smartProgressBar');
@@ -288,6 +306,7 @@ bloggerHeaderSettingsToggle?.addEventListener('click', (event) => {
     context.textContent = `${translate('إعدادات المقال الحالية:')} ${type} · ${size} · ${language}. ${translate('يمكن تعديلها من نافذة التوليد قبل إنشاء المقال.')}`;
   }
   (window as any)._smartAssistantMode = name;
+  if (name === 'chat') (window as any).modweebRefreshSmartChatShortcuts?.();
 };
 (window as any).smartHeaderBack = () => (window as any).setSmartAssistantTab('assistant');
 (window as any).openSmartAssistant = (name: 'assistant' | 'edit' | 'outline' | 'chat' = 'assistant') => {

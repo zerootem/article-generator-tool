@@ -2842,6 +2842,110 @@ async function attemptCall(providerId, apiKey, model, opts){
   return text;
 }
 
+const SMART_CHAT_SEARCH_MODELS = new Set([
+  'gpt-4o', 'gpt-4o-mini', 'gpt-4.1',
+  'gpt-5.4', 'gpt-5.4-mini', 'gpt-5.4-nano', 'gpt-6.2-astra'
+]);
+const SMART_CHAT_VISION_MODELS = new Set([
+  ...SMART_CHAT_SEARCH_MODELS, 'gpt-5'
+]);
+const SMART_CHAT_REASONING_MODELS = new Set([
+  'gpt-5', 'gpt-5.4', 'gpt-5.4-mini', 'gpt-5.4-nano', 'gpt-6.2-astra'
+]);
+
+function getSmartChatModelCapabilities(model){
+  const modelId = String(model || '').trim().toLowerCase().replace(/-\d{4}-\d{2}-\d{2}$/, '');
+  return {
+    webSearch: SMART_CHAT_SEARCH_MODELS.has(modelId),
+    vision: SMART_CHAT_VISION_MODELS.has(modelId),
+    deepReasoning: SMART_CHAT_REASONING_MODELS.has(modelId)
+  };
+}
+
+function getSmartChatCapabilities(){
+  const openAICloud = getGenerationMode() === 'cloud' && getActiveProvider() === 'openai';
+  const model = openAICloud ? getModel('openai') : '';
+  const capabilities = getSmartChatModelCapabilities(model);
+  return {
+    webSearch: openAICloud && capabilities.webSearch,
+    vision: openAICloud && capabilities.vision,
+    deepReasoning: openAICloud && capabilities.deepReasoning
+  };
+}
+
+async function callOpenAIResponses(opts){
+  if (getGenerationMode() !== 'cloud' || getActiveProvider() !== 'openai') throw new Error('تتطلب هذه الميزة اختيار مزوّد OpenAI في وضع API.');
+  const apiKey = await getApiKey('openai');
+  if (!apiKey) throw new Error('أضف مفتاح OpenAI وافتح الخزنة أولاً.');
+  const model = opts.model || getModel('openai');
+  const modelCapabilities = getSmartChatModelCapabilities(model);
+  if (opts.webSearch && !modelCapabilities.webSearch) throw new Error('البحث الموثق غير مدعوم لهذا النموذج بحسب قائمة التوافق الحالية.');
+  if (Array.isArray(opts.images) && opts.images.length && !modelCapabilities.vision) throw new Error('إدخال الصور غير مدعوم لهذا النموذج بحسب قائمة التوافق الحالية.');
+  const userContent = [{ type: 'input_text', text: opts.userPrompt || '' }];
+  (Array.isArray(opts.images) ? opts.images : []).forEach((image) => {
+    if (!image || !/^data:image\/(?:png|jpe?g|webp);base64,/i.test(String(image.dataUrl || ''))) throw new Error('صيغة إحدى الصور المرفقة غير مدعومة. استخدم PNG أو JPEG أو WebP.');
+    userContent.push({ type: 'input_image', image_url: image.dataUrl, detail: 'auto' });
+  });
+  const body = {
+    model,
+    input: [
+      { role: 'system', content: opts.systemPrompt || '' },
+      { role: 'user', content: userContent }
+    ],
+    max_output_tokens: Math.min(Number(opts.maxTokens) || 12000, 16000),
+    text: { format: { type: 'json_object' } }
+  };
+  if (opts.webSearch) {
+    body.tools = [{ type: 'web_search', search_context_size: opts.analysisDepth === 'deep' ? 'high' : 'medium' }];
+    body.tool_choice = 'required';
+    body.include = ['web_search_call.action.sources'];
+  }
+  if (modelCapabilities.deepReasoning && (opts.analysisDepth === 'deep' || opts.webSearch)) {
+    body.reasoning = { effort: opts.analysisDepth === 'deep' ? 'high' : 'medium' };
+  }
+  const response = await fetch('https://api.openai.com/v1/responses', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey },
+    body: JSON.stringify(body)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const message = data.error?.message || data.error?.type || ('HTTP ' + response.status);
+    const error = new Error(message);
+    error.httpStatus = response.status;
+    throw error;
+  }
+  if (data.status === 'incomplete') throw new Error('انتهت مساحة إخراج الرد قبل اكتماله؛ قلّل حجم الطلب أو أعد المحاولة.');
+  const messages = Array.isArray(data.output) ? data.output.filter((item) => item?.type === 'message') : [];
+  const textParts = messages.flatMap((item) => Array.isArray(item.content) ? item.content.filter((part) => part.type === 'output_text').map((part) => part.text || '') : []);
+  const text = String(data.output_text || textParts.join('\n')).trim();
+  if (!text) throw new Error('لم يُرجع OpenAI نصاً صالحاً.');
+  const citations = [];
+  const addSource = (title, url) => {
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol !== 'https:' || citations.some((item) => item.url === parsed.href)) return;
+      citations.push({ title: String(title || parsed.hostname).slice(0, 240), url: parsed.href });
+    } catch {}
+  };
+  messages.forEach((item) => (item.content || []).forEach((part) => (part.annotations || []).forEach((annotation) => {
+    if (annotation.type === 'url_citation') addSource(annotation.title, annotation.url);
+  })));
+  (Array.isArray(data.output) ? data.output : []).forEach((item) => {
+    if (item.type !== 'web_search_call') return;
+    (item.action?.sources || []).forEach((source) => addSource(source.title, source.url));
+  });
+  return { text, sources: citations.slice(0, 12) };
+}
+
+async function callSmartChat(opts){
+  const caps = getSmartChatCapabilities();
+  if (opts.webSearch && !caps.webSearch) throw new Error('اختر نموذج OpenAI متوافقاً مع البحث الموثق في وضع API؛ ويمكنك استخدام البحث اليدوي.');
+  if (Array.isArray(opts.images) && opts.images.length && !caps.vision) throw new Error('اختر نموذج OpenAI يدعم إدخال الصور في وضع API، أو أزل الصور المرفقة.');
+  if (getGenerationMode() === 'cloud' && getActiveProvider() === 'openai') return await callOpenAIResponses(opts);
+  return { text: await callAI(opts), sources: [] };
+}
+
 async function callAI(opts){
   if (!opts.providerId && getGenerationMode() === 'worker') {
     if (!window.modweebWorkerAI || !window.modweebWorkerAI.configured) throw new Error('الخادم الآمن غير مضبوط بعد.');
@@ -2995,6 +3099,8 @@ function escapeRawControlChars(text){
   /* تصدير */
   window.modweebAI = {
     call: callAI,
+    callSmartChat,
+    getSmartChatCapabilities,
     callJson: callAIJson,
     parseJSON: parseJSONSafe,
     getActiveProvider,

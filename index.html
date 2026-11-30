@@ -559,7 +559,7 @@
 <div id="smartAssistantSheet" class="ai-bottom-sheet">
   <div class="sheet-header">
     <h3>المساعد الذكي والتحرير</h3>
-    <div class="sheet-head-actions"><button class="sheet-close-btn" onclick="closeSheet('smartAssistantSheet')" aria-label="إغلاق"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+    <div class="sheet-head-actions"><button type="button" class="fullscreen-btn icon-only" id="smartChatFullscreenBtn" onclick="toggleSmartChatFullscreen()" aria-label="توسيع المحادثة إلى ملء الشاشة" title="ملء الشاشة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3"/></svg></button><button class="sheet-close-btn" onclick="closeSheet('smartAssistantSheet')" aria-label="إغلاق"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
   </div>
   <div class="smart-assistant-tabs" role="tablist" aria-label="أدوات المساعد الذكي">
     <button type="button" class="smart-assistant-tab active" aria-selected="true" onclick="setSmartAssistantTab('assistant',this)">إنشاء محتوى</button>
@@ -569,6 +569,7 @@
   <div class="sheet-body smart-assistant-panel active" id="smartGeneratePanel">
 
     <p style="font-size:0.8rem;color:var(--notifC);margin-bottom:10px">أنشئ عناصر مفيدة أو اطلب تعديلاً محدداً. راجع النتيجة قبل إدراجها.</p>
+    <div id="smartAssistantStaleNotice" class="smart-stale-request-notice" hidden role="status"><span>تغيّر المقال أثناء انتظار النتيجة؛ لم تُدرج. أعد التوليد للنسخة الحالية.</span><button type="button" onclick="regenerateSmartRequestOnCurrentArticle()">إعادة التوليد الآن</button></div>
 
     <!-- 12.1 | شرائح الأوامر السريعة -->
     <div class="smart-chips">
@@ -613,6 +614,7 @@
     <div id="smartResultPreview" style="display:none">
       <div style="font-size:0.78rem;font-weight:600;margin-bottom:6px;color:var(--bodyC)">معاينة النتيجة:</div>
       <div class="smart-result-block" id="smartResultContent"></div>
+      <div id="smartResultDiff" class="smart-result-diff" hidden aria-label="مقارنة قبل وبعد التعديل"></div>
     </div>
 
   </div>
@@ -621,16 +623,32 @@
     <div class="sheet-field"><label for="smartEditPrompt">التعديل المطلوب</label><textarea id="smartEditPrompt" rows="4" dir="rtl" placeholder="مثال: أضف قسم العيوب بعد قسم المميزات، وحافظ على ترتيب العناوين."></textarea></div>
     <div class="sheet-field"><label for="smartEditScope">نطاق التعديل</label><select id="smartEditScope" dir="rtl"><option value="article">المقال بالكامل مع الحفاظ على بقية المحتوى</option><option value="selection">النص المحدد في المحرر فقط</option></select></div>
     <div id="smartEditHint" class="ai-inline-help" role="status">سيتم حفظ التغيير في سجل التراجع قبل تطبيقه.</div>
+    <div id="smartEditStaleNotice" class="smart-stale-request-notice" hidden role="status"><span>تغيّر المقال أثناء انتظار الاقتراح؛ لم يُعرض كتعديل قابل للتطبيق.</span><button type="button" onclick="regenerateSmartRequestOnCurrentArticle()">إعادة الإنشاء على النسخة الحالية</button></div>
   </div>
   <div class="sheet-body smart-assistant-panel" id="smartChatPanel" hidden>
-    <p class="ai-inline-help">تحدّث مع النموذج المتصل عن مقالك: اطلب إضافة قسم أو حذف عنصر أو إعادة صياغة أي جزء. إن اقترح النموذج تعديلاً على المقال يظهر زر «تطبيق على المقال» بعد مراجعته.</p>
+    <p class="ai-inline-help">تحدّث مع النموذج المتصل عن مقالك: اطلب إضافة قسم أو حذف عنصر أو إعادة صياغة أي جزء. يُرسل المقال وسياق المحادثة والمرفقات المختارة إلى مزود الذكاء الاصطناعي النشط. تُعرض الرقع للمراجعة قبل تطبيقها.</p>
+    <details class="smart-chat-tools">
+      <summary>خيارات المحادثة والمرفقات</summary>
+      <div class="smart-chat-tools-body">
+        <div class="sheet-field"><label for="smartChatAnalysisDepth">عمق التحليل</label><select id="smartChatAnalysisDepth"><option value="balanced">متوازن</option><option value="deep">أعمق ومفصل</option></select><small id="smartChatDepthHint">يُوجّه مستوى التحليل؛ يدعم OpenAI نمط الاستدلال المتقدم عند اختيار نموذج GPT‑5.</small></div>
+        <div class="sheet-field"><label for="smartChatCustomInstructions">تعليمات مخصصة (اختياري)</label><textarea id="smartChatCustomInstructions" rows="2" maxlength="3000" dir="auto" placeholder="مثال: استخدم لغة مبسطة، وحافظ على نبرة مهنية."></textarea></div>
+        <div class="smart-chat-search-row"><label class="smart-chat-check"><input type="checkbox" id="smartChatWebSearch"><span>بحث موثق على الويب عبر OpenAI</span></label><button type="button" class="modweeb-gen-btn secondary" id="smartChatManualSearchBtn">فتح بحث يدوي</button></div>
+        <div id="smartChatCapabilityStatus" class="smart-chat-capability" role="status">البحث الموثق وإدخال الصور متاحان فقط للنماذج المتوافقة عبر OpenAI في وضع API؛ قد لا يدعمها كل نموذج.</div>
+        <div class="smart-chat-file-row"><input id="smartChatAttachmentInput" type="file" multiple accept=".txt,.md,.csv,.json,.html,.xml,text/plain,text/markdown,text/csv,application/json,text/html,application/xml,image/png,image/jpeg,image/webp" hidden><button type="button" class="modweeb-gen-btn secondary" id="smartChatAttachBtn">إرفاق ملفات أو صور</button><span>نصوص: TXT, MD, CSV, JSON, HTML, XML؛ صور PNG, JPEG, WebP. حد 5 ملفات نصية و3 صور، و5MB للصورة.</span></div>
+        <small class="smart-chat-attachment-note">تُرسل المرفقات مع الطلب الحالي فقط؛ أعد إرفاقها لطلب متابعة عنها.</small>
+        <div id="smartChatAttachments" class="smart-chat-attachments" aria-live="polite"></div>
+        <details class="smart-chat-image-tool"><summary>إنشاء صورة للمقال</summary><div class="smart-chat-image-body"><label for="smartChatImagePrompt">وصف الصورة</label><textarea id="smartChatImagePrompt" rows="2" dir="auto" maxlength="500" placeholder="اكتب وصفاً بصرياً مناسباً للمقال"></textarea><button type="button" class="modweeb-gen-btn secondary" id="smartChatGenerateImageBtn">إنشاء معاينة صورة</button><div id="smartChatImageStatus" role="status" class="smart-chat-image-status"></div><div id="smartChatImagePreview" class="smart-chat-image-preview" hidden></div></div></details>
+      </div>
+    </details>
+    <div id="smartChatQuickActions" class="smart-chat-quick-actions" role="group" aria-label="اختصارات سياقية للمحادثة"></div>
     <div id="smartChatMessages" class="smart-chat-messages" role="log" aria-live="polite" aria-label="رسائل المحادثة">
       <div class="smart-chat-empty" id="smartChatEmpty">لا توجد رسائل بعد. ابدأ بسؤال مثل: «أضف قسم مقارنة بعد القسم الثالث» أو «احذف قسم الأسعار».</div>
     </div>
+    <div id="smartChatRequestStatus" class="smart-chat-request-status" role="status" aria-live="polite" data-state="idle">جاهز لاستقبال طلبك. لن يتغير المقال إلا بعد مراجعة المعاينة والتطبيق.</div>
     <div class="smart-chat-compose">
       <textarea id="smartChatInput" rows="3" dir="auto" placeholder="اكتب رسالتك للنموذج عن المقال..."></textarea>
       <div class="smart-chat-actions">
-        <button type="button" class="modweeb-gen-btn secondary" onclick="smartChatClear()">مسح المحادثة</button>
+        <button type="button" class="modweeb-gen-btn secondary" id="smartChatClearBtn" onclick="smartChatClear()">مسح المحادثة</button>
         <button type="button" class="modweeb-gen-btn primary" id="smartChatSendBtn" onclick="smartChatSend()">إرسال</button>
       </div>
     </div>
@@ -657,12 +675,29 @@
   <div class="sheet-footer smart-assistant-footer" id="smartGenerateFooter" data-mode="assistant">
     <button type="button" id="smartHeaderBack" class="sheet-back-footer-btn" onclick="smartHeaderBack()" aria-label="العودة إلى إنشاء المحتوى" title="رجوع" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg><span>رجوع</span></button>
     <button id="smartCloseBtn" onclick="closeSheet('smartAssistantSheet')" class="modweeb-gen-btn">إغلاق</button>
+    <button type="button" id="smartArticleCheckBtn" onclick="runArticleStructureChecklist()" class="modweeb-gen-btn secondary">فحص البنية</button>
     <button onclick="smartInsertResult()" id="smartInsertBtn" class="modweeb-gen-btn secondary" style="display:none" aria-label="إدراج النتيجة في المحرر">إدراج</button>
     <button onclick="smartCopyResult()" id="smartCopyBtn" class="modweeb-gen-btn secondary" style="display:none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> نسخ</button>
     <button onclick="smartGenerate()" id="smartGenBtn" class="modweeb-gen-btn primary"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3L13.5 8.5H19L14.5 11.5L16 17L12 14L8 17L9.5 11.5L5 8.5H10.5L12 3Z"/></svg> توليد</button>
   </div>
 </div>
 
+<div id="articleStructureCheckSheet" class="ai-bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="articleStructureCheckTitle">
+  <div class="sheet-header">
+    <h3 id="articleStructureCheckTitle">فحص بنية المقال</h3>
+    <button type="button" class="sheet-close-btn" onclick="closeArticleStructureChecklist()" aria-label="إغلاق"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+  </div>
+  <div class="sheet-body article-structure-check-body">
+    <div class="article-check-summary"><strong id="articleCheckProgress">0 من 9 عناصر مكتملة</strong><span id="articleCheckContext">تُراجع عناصر البنية المطلوبة دون تعديل المقال.</span></div>
+    <div id="articleStructureCheckList" class="article-structure-check-list" role="list" aria-live="polite"></div>
+    <p class="article-check-safety-note">الإصلاح بالذكاء الاصطناعي ينشئ اقتراح رقع فقط؛ لا يُطبّق أي تغيير قبل مراجعة معاينة قبل/بعد واختيار التطبيق.</p>
+  </div>
+  <div class="sheet-footer article-structure-check-footer">
+    <button type="button" id="articleCheckCloseBtn" class="modweeb-gen-btn" onclick="closeArticleStructureChecklist()">إغلاق</button>
+    <button type="button" id="articleCheckRepairBtn" class="modweeb-gen-btn secondary" onclick="repairArticleStructure()">اقترح إصلاح النواقص</button>
+    <button type="button" id="articleCheckContinueBtn" class="modweeb-gen-btn primary" onclick="continueArticleChecklistAction()" hidden>متابعة</button>
+  </div>
+</div>
 
 <!-- ============================================================
      13 | نافذة SEO Assistant
@@ -841,8 +876,8 @@
 
     <!-- 14.2 | حقل النص -->
     <div class="sheet-field">
-      <p style="font-size:0.8rem;color:var(--notifC);margin-bottom:14px">النص المراد تحسينه (الصق النص أو اتركه فارغاً لاستخدام نص المقال كاملاً)</p>
-      <textarea id="improveTextInput" dir="rtl" placeholder="الصق النص هنا أو اترك فارغاً لاستخدام نص المقال كاملاً..." rows="5" style="resize:vertical;max-height:160px;"></textarea>
+      <p style="font-size:0.8rem;color:var(--notifC);margin-bottom:14px">النص المراد تحسينه: حدّد مقطعاً من المحرر أو الصق النص هنا. ترك الحقل فارغاً دون تحديد لا يرسل المقال كاملاً.</p>
+      <textarea id="improveTextInput" dir="rtl" placeholder="الصق النص هنا، أو حدّد مقطعاً من المحرر قبل فتح التحسين..." rows="5" style="resize:vertical;max-height:160px;"></textarea>
     </div>
 
     <!-- 14.3 | صندوق النتيجة -->
@@ -850,6 +885,7 @@
       <div class="sheet-field">
         <label id="improveResultLabel">النتيجة</label>
         <div class="improve-result-box" id="improveResultBox"></div>
+        <div id="improveResultDiff" class="smart-result-diff" hidden aria-label="مقارنة النص قبل وبعد التحسين"></div>
       </div>
     </div>
 

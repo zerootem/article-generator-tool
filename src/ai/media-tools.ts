@@ -39,6 +39,24 @@ async function optimizeDataImage(source: string): Promise<string> {
   return canvas.toDataURL('image/jpeg', 0.82);
 }
 
+async function makeImagePortable(source: string): Promise<string> {
+  let imageSource = String(source || '');
+  if (imageSource.startsWith('blob:')) {
+    const response = await fetch(imageSource);
+    if (!response.ok) throw new Error('تعذرت قراءة الصورة المؤقتة من Puter.');
+    const blob = await response.blob();
+    if (!blob.type.startsWith('image/')) throw new Error('الرابط المؤقت لا يحتوي على صورة.');
+    imageSource = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('تعذر تحويل الصورة المؤقتة.'));
+      reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('صيغة الصورة غير صالحة.'));
+      reader.readAsDataURL(blob);
+    });
+  }
+  if (!/^(https:|data:image\/)/i.test(imageSource)) throw new Error('مصدر الصورة غير صالح.');
+  return await optimizeDataImage(imageSource);
+}
+
 function getArticleTopic(): string {
   return (byId('aiTopic') as HTMLInputElement | null)?.value.trim()
     || (byId('aiMainKeyword') as HTMLInputElement | null)?.value.trim()
@@ -77,7 +95,7 @@ export function installMediaTools(): void {
       const image = await puter.ai.txt2img(prompt, { model, aspect_ratio: ratio });
       let imageUrl = typeof image === 'string' ? image : String(image?.src || image?.toString?.() || '');
       if (!imageUrl || !/^(https:|data:image\/|blob:)/i.test(imageUrl)) throw new Error('لم يُرجع مزود الصور عنوان صورة صالحاً.');
-      imageUrl = await optimizeDataImage(imageUrl);
+      imageUrl = await makeImagePortable(imageUrl);
       const alt = language === 'ar' ? `صورة توضيحية عن ${topic || imageIdea}` : `Illustration about ${topic || imageIdea}`;
       const makeBlock = w.modweebTemplateDefaultBlock;
       const block = typeof makeBlock === 'function'
@@ -93,6 +111,32 @@ export function installMediaTools(): void {
     } finally {
       if (button) { button.disabled = false; button.textContent = 'توليد صورة وإدراجها'; }
     }
+  };
+
+  w.modweebGenerateImagePreview = async (description: string): Promise<string> => {
+    const idea = String(description || '').trim().slice(0, 500);
+    if (!idea) throw new Error('اكتب وصفاً للصورة أولاً.');
+    if (!w.puter?.ai?.txt2img) throw new Error('مكتبة Puter غير متاحة؛ تحقق من الاتصال ثم أعد تحميل الصفحة.');
+    const model = (byId('aiImageModel') as HTMLSelectElement | null)?.value || 'gpt-image-2.6-flare';
+    const ratio = (byId('aiImageRatio') as HTMLSelectElement | null)?.value || '16:9';
+    const image = await w.puter.ai.txt2img(
+      `Create an original editorial illustration for an article about: ${idea}. Landscape ${ratio} composition. No text, logos or watermarks.`,
+      { model, aspect_ratio: ratio },
+    );
+    const source = typeof image === 'string' ? image : String(image?.src || image?.toString?.() || '');
+    if (!/^(https:|data:image\/|blob:)/i.test(source)) throw new Error('لم يُرجع مزود الصور صورة صالحة للمعاينة.');
+    return await makeImagePortable(source);
+  };
+
+  w.modweebInsertGeneratedImage = (imageUrl: string, altText = ''): void => {
+    const safeUrl = String(imageUrl || '').trim();
+    if (!/^(https:|data:image\/)/i.test(safeUrl)) throw new Error('مصدر الصورة غير صالح.');
+    if (typeof w.modweebCommitBlocks !== 'function') throw new Error('محرر المقال غير مهيأ.');
+    const label = String(altText || getArticleTopic() || 'صورة توضيحية').trim().slice(0, 240);
+    const block = typeof w.modweebTemplateDefaultBlock === 'function'
+      ? w.modweebTemplateDefaultBlock({ id: `puter-image-${Date.now()}`, type: 'image', imageUrl: safeUrl, imageAlt: label, imageStyle: 'figure', caption: label, imageCaptionStyle: 'figure', imageLightbox: true })
+      : { id: `puter-image-${Date.now()}`, type: 'image', imageUrl: safeUrl, imageAlt: label, imageStyle: 'figure', caption: label, imageCaptionStyle: 'figure', imageLightbox: true };
+    w.modweebCommitBlocks([block], { mode: 'append', save: true });
   };
 
   w.modweebResetArticleContent = () => {
