@@ -2012,8 +2012,9 @@ apply(hidden, true); // التهيئة الأولية بدون تنبيه
   function patchConfirm(){
     const origConfirm = window.showConfirmPopup;
     if (origConfirm && !origConfirm._patched) {
-      const wrapped = function(msg, okCb, cancelCb, okText, cancelText){
-        return origConfirm(decode(msg), okCb, cancelCb, decode(okText), decode(cancelText));
+      const decodeOptional = value => value == null ? value : decode(value);
+      const wrapped = function(msg, okCb, cancelCb, okText, cancelText, title, intent){
+        return origConfirm(decode(msg), okCb, cancelCb, decodeOptional(okText), decodeOptional(cancelText), decodeOptional(title), intent);
       };
       wrapped._patched = true;
       window.showConfirmPopup = wrapped;
@@ -4377,16 +4378,17 @@ function setStatus(msg, type){
 
   // ============ حذف الكل ============
   async function clearAll(){
-    if (!confirm('هل تريد حذف جميع المفاتيح المحفوظة؟')) return;
-    try{
-      localStorage.removeItem(STORAGE_KEY);
-      drafts = {}; savedValues = {};
-      syncToApp({});
-      setStatus(' تم حذف جميع المفاتيح', 'ok');
-      await renderTabs();
-      await renderProvider();
-      setTimeout(() => setStatus('', ''), 2500);
-    }catch(e){}
+    window.showConfirmPopup('هل تريد حذف جميع المفاتيح المحفوظة؟', async () => {
+      try{
+        localStorage.removeItem(STORAGE_KEY);
+        drafts = {}; savedValues = {};
+        syncToApp({});
+        setStatus(' تم حذف جميع المفاتيح', 'ok');
+        await renderTabs();
+        await renderProvider();
+        setTimeout(() => setStatus('', ''), 2500);
+      }catch(e){}
+    }, () => {}, 'حذف الكل', 'إلغاء', 'حذف المفاتيح المحفوظة؟', 'danger');
   }
 
   // ============ اختبار الاتصال ============

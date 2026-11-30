@@ -1,3 +1,5 @@
+import { confirmInApp } from '../ui/confirm-dialog';
+
 type ChatRole = 'user' | 'assistant';
 interface ChatSource { title: string; url: string }
 interface GeneralChatMessage {
@@ -377,9 +379,17 @@ function selectThread(id: string): void {
   renderAll();
 }
 
-function deleteThread(id: string): void {
+async function deleteThread(id: string): Promise<void> {
   const thread = store.threads.find((item) => item.id === id);
-  if (!thread || !window.confirm(t('هل تريد حذف هذه المحادثة وسجل رسائلها من هذا المتصفح؟'))) return;
+  if (!thread) return;
+  const confirmed = await confirmInApp({
+    title: 'حذف المحادثة؟',
+    message: 'هل تريد حذف هذه المحادثة وسجل رسائلها من هذا المتصفح؟',
+    confirmLabel: 'حذف',
+    cancelLabel: 'إلغاء',
+    intent: 'danger',
+  });
+  if (!confirmed || !store.threads.some((item) => item.id === id)) return;
   store.threads = store.threads.filter((item) => item.id !== id);
   if (store.activeThreadId === id) store.activeThreadId = store.threads[store.threads.length - 1]?.id || '';
   persistStore();

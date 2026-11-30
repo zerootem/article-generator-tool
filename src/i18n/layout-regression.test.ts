@@ -6,6 +6,9 @@ const html = readFileSync(new URL('index.html', root), 'utf8');
 const css = readFileSync(new URL('src/styles/app.css', root), 'utf8');
 const locale = readFileSync(new URL('src/i18n/index.ts', root), 'utf8');
 const generalChat = readFileSync(new URL('src/ai/conversation-chat.ts', root), 'utf8');
+const confirmDialog = readFileSync(new URL('src/ui/confirm-dialog.ts', root), 'utf8');
+const pullToRefresh = readFileSync(new URL('src/ui/pull-to-refresh.ts', root), 'utf8');
+const legacyCore = readFileSync(new URL('public/assets/js/legacy/10-app-core.js', root), 'utf8');
 const legacyAi = readFileSync(new URL('public/assets/js/legacy/20-editor-and-integrations.js', root), 'utf8');
 describe('confirmed interface layout regressions', () => {
   it('localizes known editor type headers without translating user data', () => {
@@ -68,7 +71,7 @@ describe('confirmed interface layout regressions', () => {
     expect(css).toContain('.general-chat-history-menu');
     expect(css).not.toContain('.general-chat-sidebar');
     expect(css).toContain('inset-block-end:0!important');
-    expect(css).toContain('height:min(84dvh,760px)');
+    expect(css).toContain('height:min(88dvh,860px)');
     expect(css).toContain('border-radius:18px 18px 0 0');
     expect(css).not.toContain('inset-block-start:50%!important');
     expect(css).toContain('#generalChatSheet.general-chat-sheet.is-fullscreen');
@@ -82,6 +85,26 @@ describe('confirmed interface layout regressions', () => {
     expect(generalChat).toContain('syncFullscreenButton');
     expect(css).toContain('html.mw-visual-viewport-active #generalChatSheet.general-chat-sheet.show:not(.is-fullscreen)');
     expect(css).toContain('html.mw-visual-viewport-active #generalChatSheet.general-chat-sheet.show.is-fullscreen');
+  });
+  it('uses the in-app confirmation dialog for chat deletion, unsaved refresh, and saved-key clearing', () => {
+    expect(confirmDialog).toContain('showConfirmPopup');
+    expect(generalChat).toContain('confirmInApp({');
+    expect(generalChat).not.toContain('window.confirm(');
+    expect(pullToRefresh).toContain('confirmInApp({');
+    expect(pullToRefresh).not.toContain('window.confirm(');
+    expect(legacyAi).toContain("window.showConfirmPopup('هل تريد حذف جميع المفاتيح المحفوظة؟'");
+    expect(legacyAi).not.toMatch(/\bconfirm\s*\(/);
+    expect(legacyCore).toContain('confirmBackgroundSheets');
+    expect(legacyCore).toContain('window.showConfirmPopup = showConfirmPopup');
+    expect(html).toContain('role="alertdialog" aria-modal="true"');
+    expect(html).toContain('aria-describedby="confirmSheetMessage"');
+  });
+  it('keeps the general-chat header controls circular and complete at compact mobile sizes', () => {
+    expect(css).toContain('.general-chat-header :is(.sheet-icon-button,.sheet-close-btn)');
+    expect(css).toContain('border-radius:50%!important');
+    expect(css).toContain('stroke-linejoin:round');
+    expect(css).toContain('height:min(88dvh,860px)');
+    expect(css).toContain('html.mw-visual-viewport-active #generalChatSheet.general-chat-sheet.show:not(.is-fullscreen)');
   });
   it('keeps the original compact inline chat actions and composer sizing on phones', () => {
     expect(css).toContain('.smart-chat-actions{display:flex;justify-content:flex-end;gap:6px}');

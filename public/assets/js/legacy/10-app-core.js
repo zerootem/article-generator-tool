@@ -1403,7 +1403,7 @@ window.openSheet = function(id){
 
 window.closeAllSheets = function(){
     document.querySelectorAll('.ai-bottom-sheet').forEach(s => s.classList.remove('show'));
-    document.querySelectorAll('.ai-overlay').forEach(ov => ov.classList.remove('active'));
+    document.querySelectorAll('.ai-overlay').forEach(ov => ov.classList.remove('active', 'confirm-layer'));
     document.body.style.overflow = '';
 };
 
@@ -1418,25 +1418,68 @@ function closeSheet(id){
    16. Confirm Popup
    ============================================================ */
 let confirmCallback = null, cancelCallback = null;
+let confirmBackgroundSheets = [];
 
-function showConfirmPopup(msg, okCb, cancelCb, okText, cancelText){
+function translateConfirmText(value){
+    const text = value == null ? '' : String(value);
+    const i18n = window.modweebI18n;
+    return i18n && typeof i18n.translate === 'function' ? (i18n.translate(text) || text) : text;
+}
+
+function restoreConfirmBackground(){
+    const previous = confirmBackgroundSheets.filter(sheet => sheet && sheet.isConnected);
+    confirmBackgroundSheets = [];
+    const overlay = document.getElementById('aiOverlay') || document.getElementById('genericOverlay');
+    if (overlay) overlay.classList.remove('confirm-layer');
+    if (!previous.length) return;
+    previous.forEach(sheet => sheet.classList.add('show'));
+    if (overlay) overlay.classList.add('active');
+    document.body.style.overflow = 'hidden';
+    try { window.dispatchEvent(new Event('modweebSheetOpened')); } catch(e){}
+}
+
+function showConfirmPopup(msg, okCb, cancelCb, okText, cancelText, title, intent){
     if (okText === undefined) okText = 'موافق';
     if (cancelText === undefined) cancelText = 'إلغاء';
-    document.getElementById('confirmSheetMessage').textContent = msg;
-    document.getElementById('confirmOkBtn').textContent = okText;
-    document.getElementById('confirmCancelBtn').textContent = cancelText;
+    const messageNode = document.getElementById('confirmSheetMessage');
+    const okNode = document.getElementById('confirmOkBtn');
+    const cancelNode = document.getElementById('confirmCancelBtn');
+    const titleNode = document.getElementById('confirmSheetTitle');
+    const sheet = document.getElementById('confirmSheet');
+    if (messageNode) messageNode.textContent = translateConfirmText(msg);
+    if (okNode) okNode.textContent = translateConfirmText(okText);
+    if (cancelNode) cancelNode.textContent = translateConfirmText(cancelText);
+    if (titleNode) titleNode.textContent = translateConfirmText(title || 'تأكيد العملية');
+    if (sheet) sheet.dataset.confirmIntent = ['danger', 'warning'].includes(intent) ? intent : 'primary';
+    confirmBackgroundSheets = Array.from(document.querySelectorAll('.ai-bottom-sheet.show, .bb-sheet.show')).filter(el => el.id !== 'confirmSheet');
     confirmCallback = okCb || (()=>{});
     cancelCallback = cancelCb || (()=>{});
     openSheet('confirmSheet');
+    if (confirmBackgroundSheets.length){
+        confirmBackgroundSheets.forEach(el => el.classList.add('show'));
+        const overlay = document.getElementById('aiOverlay') || document.getElementById('genericOverlay');
+        if (overlay) { overlay.classList.add('active', 'confirm-layer'); }
+        document.body.style.overflow = 'hidden';
+        try { window.dispatchEvent(new Event('modweebSheetOpened')); } catch(e){}
+    }
 }
 
 function closeConfirmSheet(confirmed){
     if (confirmed === undefined) confirmed = false;
+    const sheet = document.getElementById('confirmSheet');
+    const wasOpen = !!sheet && sheet.classList.contains('show');
     closeSheet('confirmSheet');
+    const overlay = document.getElementById('aiOverlay') || document.getElementById('genericOverlay');
+    if (overlay) overlay.classList.remove('confirm-layer');
+    if (wasOpen) restoreConfirmBackground();
+    else confirmBackgroundSheets = [];
     if (confirmed && confirmCallback) confirmCallback();
     else if (!confirmed && cancelCallback) cancelCallback();
     confirmCallback = null; cancelCallback = null;
 }
+
+window.showConfirmPopup = showConfirmPopup;
+window.closeConfirmSheet = closeConfirmSheet;
 
 /* ============================================================
    15. AI: Suggest Titles

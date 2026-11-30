@@ -1494,17 +1494,17 @@
 <!-- ============================================================
      22 | نافذة تأكيد العملية
      ============================================================ -->
-<div id="confirmSheet" class="ai-bottom-sheet">
+<div id="confirmSheet" class="ai-bottom-sheet" role="alertdialog" aria-modal="true" aria-labelledby="confirmSheetTitle" aria-describedby="confirmSheetMessage">
   <div class="sheet-header">
     <h3 id="confirmSheetTitle">تأكيد العملية</h3>
-    <button class="sheet-close-btn" onclick="closeConfirmSheet()"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    <button type="button" class="sheet-close-btn" onclick="closeConfirmSheet()" aria-label="إغلاق نافذة التأكيد" title="إغلاق نافذة التأكيد"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
   </div>
   <div class="sheet-body">
     <p id="confirmSheetMessage" style="margin:0; font-size:0.9rem; line-height:1.5;">هل أنت متأكد؟</p>
   </div>
   <div class="sheet-footer">
-    <button id="confirmCancelBtn" class="action-btn cancel">إلغاء</button>
-    <button id="confirmOkBtn" class="action-btn primary">موافق</button>
+    <button type="button" id="confirmCancelBtn" class="action-btn cancel">إلغاء</button>
+    <button type="button" id="confirmOkBtn" class="action-btn primary">موافق</button>
   </div>
 </div>
 

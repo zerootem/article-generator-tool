@@ -1,6 +1,8 @@
 /* Pull-to-refresh for the article generator tool page (touch devices).
    Only the page itself can be pulled; horizontally scrollable toolbars are ignored
    so they keep scrolling smoothly and never get blocked by preventDefault(). */
+import { confirmInApp } from './confirm-dialog';
+
 const THRESHOLD = 72;
 const MAX_DISTANCE = 120;
 
@@ -68,6 +70,7 @@ export function installPullToRefresh(): void {
     indicator.classList.remove('ready', 'refreshing');
     indicator.style.transform = 'translate(-50%, -56px)';
     indicator.style.opacity = '0';
+    if (label) label.textContent = 'اسحب للتحديث';
   };
 
   document.addEventListener('touchstart', (event) => {
@@ -100,22 +103,26 @@ export function installPullToRefresh(): void {
     ready = distance >= THRESHOLD;
   }, { passive: false });
 
-  const finish = () => {
+  const finish = async () => {
     if (!pulling) return;
-    if (ready) {
-      if ((window as any).modweebArticleDirty && !window.confirm('لديك تغييرات غير محفوظة في المقال. تحديث الصفحة سيفقدها. هل تريد المتابعة؟')) {
-        reset();
-        return;
-      }
-      pulling = false;
-      indicator.classList.add('refreshing');
-      if (label) label.textContent = 'جارٍ التحديث…';
-      indicator.style.transform = 'translate(-50%, 14px)';
-      indicator.style.opacity = '1';
-      window.setTimeout(() => window.location.reload(), 220);
-      return;
-    }
+    const shouldRefresh = ready;
     reset();
+    if (!shouldRefresh) return;
+    if ((window as any).modweebArticleDirty) {
+      const confirmed = await confirmInApp({
+        title: 'تحديث الصفحة؟',
+        message: 'لديك تغييرات غير محفوظة في المقال. تحديث الصفحة سيفقدها. هل تريد المتابعة؟',
+        confirmLabel: 'تحديث',
+        cancelLabel: 'إلغاء',
+        intent: 'warning',
+      });
+      if (!confirmed) return;
+    }
+    indicator.classList.add('refreshing');
+    if (label) label.textContent = 'جارٍ التحديث…';
+    indicator.style.transform = 'translate(-50%, 14px)';
+    indicator.style.opacity = '1';
+    window.setTimeout(() => window.location.reload(), 220);
   };
 
   document.addEventListener('touchend', finish, { passive: true });

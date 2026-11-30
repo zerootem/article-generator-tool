@@ -7,6 +7,7 @@ import { installArticleAssistant } from './ai/article-assistant';
 import { installConversationChat } from './ai/conversation-chat';
 import { installMediaTools } from './ai/media-tools';
 import { installModalDensity } from './ui/modal-density';
+import { installConfirmDialog } from './ui/confirm-dialog';
 import { installInterfaceLanguage } from './i18n';
 import { installApplication } from './pwa';
 import { installPullToRefresh } from './ui/pull-to-refresh';
@@ -392,6 +393,7 @@ syncProviderSettings();
     if (button) { button.disabled = false; button.textContent = '✦'; }
   }
 };
+installConfirmDialog();
 installArticleAssistant();
 installMediaTools();
 installConversationChat();
