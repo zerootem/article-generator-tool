@@ -10,6 +10,8 @@ export const staticEnglish: Record<string, string> = {
   "تصدير": "Export",
   "المساعد الذكي": "Smart assistant",
   "مساعد": "Assistant",
+  "دردشة الوكيل": "Agent chat",
+  "دردشة": "Chat",
   "مخطط": "Outline",
   "مخطط المقال": "Article outline",
   "مخطط المقال بالذكاء الاصطناعي": "AI article outline",

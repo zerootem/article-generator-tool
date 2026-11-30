@@ -2036,12 +2036,7 @@ html.mw-visual-viewport-active .unified-element-sheet .sheet-body{max-height:min
 @media (max-width: 520px) {
   #smartAssistantSheet > .sheet-body { min-height: 0 !important; }
   #smartChatPanel { gap: 7px; }
-  .smart-chat-messages { min-height: 105px; max-height: min(38vh, 260px); padding: 3px 1px; }
   .smart-chat-msg { max-width: 100%; }
-  .smart-chat-compose { flex: 0 0 auto; gap: 6px; margin-top: 2px; }
-  .smart-chat-compose textarea { min-height: 56px; max-height: 112px; resize: vertical; font-size: .82rem; }
-  .smart-chat-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .smart-chat-actions .modweeb-gen-btn { min-height: 40px; touch-action: manipulation; }
   .smart-chat-quick-actions { gap: 4px; }
   .smart-chat-quick-actions button { min-height: 34px; padding-inline: 8px; }
   .smart-diff-pair { grid-template-columns: 1fr; }

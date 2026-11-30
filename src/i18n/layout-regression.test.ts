@@ -42,4 +42,17 @@ describe('confirmed interface layout regressions', () => {
   it('shortens the template return label while preserving its destination and SVG', () => {
     expect(html).toMatch(/onclick="openSheet\('templatesSheet'\)"[^>]*aria-label="العودة إلى مكتبة القوالب"[^>]*>[\s\S]*?<svg[\s\S]*?<span>رجوع<\/span><\/button>/);
   });
+  it('opens the full assistant directly on chat from the dedicated header button', () => {
+    expect(html).toMatch(/<button[^>]*onclick="openSmartAssistant\('chat'\)"[^>]*id="smartChatToolbarBtn"[^>]*aria-label="دردشة الوكيل"/);
+    expect(html).toContain("setSmartAssistantTab('assistant',this)");
+    expect(html).toContain("setSmartAssistantTab('edit',this)");
+    expect(html).toContain("setSmartAssistantTab('chat',this)");
+    expect(html).toContain('id="smartChatMessages"');
+  });
+  it('keeps the original compact inline chat actions and composer sizing on phones', () => {
+    expect(css).toContain('.smart-chat-actions{display:flex;justify-content:flex-end;gap:6px}');
+    expect(css).toContain('.smart-chat-compose textarea{width:100%;resize:vertical;min-height:70px;');
+    expect(css).toContain('.smart-chat-messages{display:flex;flex-direction:column;gap:8px;flex:1 1 auto;min-height:160px;max-height:46vh;');
+    expect(css).not.toContain('.smart-chat-actions { display: grid; grid-template-columns: 1fr 1fr;');
+  });
 });
