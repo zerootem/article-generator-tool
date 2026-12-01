@@ -25,6 +25,3 @@ namespace_id = "1001"
 
 [observability]
 enabled = true
-
-[secrets]
-required = ["AI_PROVIDER_API_KEY"]
