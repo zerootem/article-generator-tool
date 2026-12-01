@@ -43,6 +43,7 @@ export interface ManusPayload {
 
 const MAX_BODY_BYTES = 100_000;
 const MAX_PROMPT_CHARS = 16_000;
+const MAX_MANUS_SYSTEM_PROMPT_CHARS = 26_000;
 const MAX_MANUS_PROMPT_CHARS = 26_000;
 const MAX_OUTPUT_TOKENS = 5_000;
 const UPSTREAM_TIMEOUT_MS = 45_000;
@@ -100,7 +101,7 @@ export function validateManusPayload(value: unknown): ManusPayload | null {
   const record = value as Record<string, unknown>;
   if (typeof record.systemPrompt !== 'string' || typeof record.userPrompt !== 'string') return null;
   if (!record.systemPrompt.trim() || !record.userPrompt.trim()) return null;
-  if (record.systemPrompt.length > MAX_PROMPT_CHARS || record.userPrompt.length > MAX_PROMPT_CHARS) return null;
+  if (record.systemPrompt.length > MAX_MANUS_SYSTEM_PROMPT_CHARS || record.userPrompt.length > MAX_PROMPT_CHARS) return null;
   if (record.systemPrompt.length + record.userPrompt.length > MAX_MANUS_PROMPT_CHARS) return null;
   return { systemPrompt: record.systemPrompt, userPrompt: record.userPrompt };
 }

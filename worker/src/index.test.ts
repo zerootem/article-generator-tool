@@ -99,8 +99,10 @@ describe('Manus Lite task flow', () => {
       systemPrompt: 'rules', userPrompt: 'topic',
     });
     expect(validateManusPayload({ systemPrompt: ' ', userPrompt: 'topic' })).toBeNull();
-    expect(validateManusPayload({ systemPrompt: 'x'.repeat(16_001), userPrompt: 'topic' })).toBeNull();
-    expect(validateManusPayload({ systemPrompt: 'x'.repeat(16_000), userPrompt: 'y'.repeat(10_001) })).toBeNull();
+    expect(validateManusPayload({ systemPrompt: 'x'.repeat(21_310), userPrompt: 'topic' })).not.toBeNull();
+    expect(validateManusPayload({ systemPrompt: 'x'.repeat(26_001), userPrompt: 'topic' })).toBeNull();
+    expect(validateManusPayload({ systemPrompt: 'rules', userPrompt: 'y'.repeat(16_001) })).toBeNull();
+    expect(validateManusPayload({ systemPrompt: 'x'.repeat(20_000), userPrompt: 'y'.repeat(6_001) })).toBeNull();
   });
 
   it('creates a private Lite task and stores its upstream ID only in owner-bound KV', async () => {

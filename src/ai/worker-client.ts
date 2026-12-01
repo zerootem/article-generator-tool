@@ -44,6 +44,7 @@ async function request(path: string, init: RequestInit): Promise<unknown> {
     const errors: Record<string, string> = {
       unauthorized: 'سجّل الدخول بحساب المالك عبر Cloudflare Access ثم أعد المحاولة.',
       origin_not_allowed: 'عنوان هذه الصفحة غير مسموح به في إعداد الخادم.',
+      invalid_request: 'رفض الخادم الطلب بسبب صيغة غير صالحة أو طول يتجاوز الحد؛ قلّل التعليمات الإضافية ثم أعد المحاولة.',
       rate_limited: 'تم تجاوز حد الطلبات المؤقت. انتظر قليلاً ثم حاول مجدداً.',
       service_not_configured: 'لم تكتمل إعدادات خدمة الذكاء الاصطناعي بعد.',
       upstream_error: 'تعذر إكمال الطلب لدى مزود الذكاء الاصطناعي.',
