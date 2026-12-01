@@ -26,7 +26,7 @@ jobs:
       - run: npm ci
       - run: npm run build
         env:
-          VITE_WORKER_URL: ${{ vars.VITE_WORKER_URL }}
+          VITE_WORKER_URL: ${{ vars.VITE_WORKER_URL || 'https://article-generator-api.modweeb3.workers.dev' }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
