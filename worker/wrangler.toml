@@ -5,10 +5,10 @@ workers_dev = true
 keep_vars = true
 
 [vars]
-# Replace placeholders through Cloudflare Dashboard; no secret values belong in this file.
+# Non-secret Access and model settings are deployed from this file; API keys remain Cloudflare secrets.
 TEAM_DOMAIN = "https://REPLACE_WITH_TEAM.cloudflareaccess.com"
-POLICY_AUD = "REPLACE_WITH_ACCESS_APPLICATION_AUD"
-ADMIN_EMAIL = "REPLACE_WITH_OWNER_EMAIL"
+POLICY_AUD = "5bfc48793ebe8e9cab479d701ee47787f611469e3c4675093b7efaa225993715"
+ADMIN_EMAIL = "modweeb3@gmail.com"
 ALLOWED_ORIGINS = "https://zerootem.github.io"
 AI_MODEL = "gpt-4.1-mini"
 AI_ALLOWED_MODELS = '["gpt-4.1-mini"]'
