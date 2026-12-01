@@ -22,6 +22,13 @@ export interface WorkerEnv {
   AI_RATE_LIMITER?: RateLimiter;
 }
 
+export interface WorkerExecutionContext {
+  access?: {
+    aud?: string;
+    getIdentity(): Promise<{ email?: string } | null>;
+  };
+}
+
 export interface GeneratePayload {
   systemPrompt: string;
   userPrompt: string;
@@ -98,11 +105,24 @@ export function validateManusPayload(value: unknown): ManusPayload | null {
   return { systemPrompt: record.systemPrompt, userPrompt: record.userPrompt };
 }
 
-async function authenticatedEmail(request: Request, env: WorkerEnv): Promise<string | null> {
-  const teamDomain = env.TEAM_DOMAIN;
-  const audience = env.POLICY_AUD;
+async function authenticatedEmail(request: Request, env: WorkerEnv, ctx?: WorkerExecutionContext): Promise<string | null> {
+  const audience = env.POLICY_AUD?.trim();
   const adminEmail = env.ADMIN_EMAIL?.trim().toLowerCase();
-  if (!teamDomain || !audience || !adminEmail) return null;
+  if (!audience || !adminEmail) return null;
+
+  if (ctx?.access) {
+    if (ctx.access.aud !== audience) return null;
+    try {
+      const identity = await ctx.access.getIdentity();
+      const email = typeof identity?.email === 'string' ? identity.email.trim().toLowerCase() : '';
+      return email && email === adminEmail ? email : null;
+    } catch {
+      return null;
+    }
+  }
+
+  const teamDomain = env.TEAM_DOMAIN;
+  if (!teamDomain) return null;
 
   let issuer: URL;
   try {
@@ -391,7 +411,7 @@ async function updateAdminSettings(request: Request, env: WorkerEnv): Promise<Re
 }
 
 export default {
-  async fetch(request: Request, env: WorkerEnv): Promise<Response> {
+  async fetch(request: Request, env: WorkerEnv, ctx?: WorkerExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === '/api/health' && request.method === 'GET') return json({ ok: true });
 
@@ -401,7 +421,7 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
 
     if (!['POST', 'GET'].includes(request.method)) return json({ error: 'not_found' }, 404, headers);
-    const email = await authenticatedEmail(request, env);
+    const email = await authenticatedEmail(request, env, ctx);
     if (!email) return json({ error: 'unauthorized' }, 401, headers);
 
     if (url.pathname === '/api/generate' && request.method === 'POST') return generate(request, env, email);

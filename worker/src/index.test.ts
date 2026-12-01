@@ -43,6 +43,35 @@ describe('worker API guardrails', () => {
     expect(await response.json()).toEqual({ error: 'unauthorized' });
   });
 
+  it('accepts Cloudflare Worker Access context only for the configured audience and owner', async () => {
+    const request = new Request('https://worker.example/api/admin/status', {
+      headers: { Origin: allowedOrigin },
+    });
+    const context = {
+      access: {
+        aud: 'test-audience',
+        getIdentity: async () => ({ email: 'OWNER@example.com' }),
+      },
+    };
+    const response = await worker.fetch(request, { ...baseEnv, TEAM_DOMAIN: undefined }, context);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ authenticated: true, email: 'owner@example.com' });
+  });
+
+  it('rejects Worker Access context with a different audience or a different email', async () => {
+    const request = new Request('https://worker.example/api/admin/status', {
+      headers: { Origin: allowedOrigin },
+    });
+    const otherAudience = await worker.fetch(request, baseEnv, {
+      access: { aud: 'other-audience', getIdentity: async () => ({ email: 'owner@example.com' }) },
+    });
+    const otherEmail = await worker.fetch(request, baseEnv, {
+      access: { aud: 'test-audience', getIdentity: async () => ({ email: 'other@example.com' }) },
+    });
+    expect(otherAudience.status).toBe(401);
+    expect(otherEmail.status).toBe(401);
+  });
+
   it('requires an Access JWT for both Manus task routes', async () => {
     const create = await worker.fetch(new Request('https://worker.example/api/manus/create', {
       method: 'POST',
