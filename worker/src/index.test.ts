@@ -35,6 +35,23 @@ describe('worker API guardrails', () => {
     expect(await response.json()).toEqual({ error: 'origin_not_allowed' });
   });
 
+  it('reports a missing generic API provider key separately from other service configuration', async () => {
+    const response = await worker.fetch(new Request('https://worker.example/api/generate', {
+      method: 'POST',
+      headers: { Origin: allowedOrigin, 'Content-Type': 'text/plain;charset=UTF-8' },
+      body: JSON.stringify({ systemPrompt: 'rules', userPrompt: 'topic' }),
+    }), {
+      ...baseEnv,
+      AI_MODEL: 'gpt-4.1-mini',
+      AI_SETTINGS: { get: async () => null, put: async () => {} },
+      AI_RATE_LIMITER: { limit: async () => ({ success: true }) },
+    }, {
+      access: { aud: 'test-audience', getIdentity: async () => ({ email: 'owner@example.com' }) },
+    });
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: 'provider_not_configured' });
+  });
+
   it('requires an Access JWT for admin status even when origin is allowed', async () => {
     const response = await worker.fetch(new Request('https://worker.example/api/admin/status', {
       headers: { Origin: allowedOrigin },

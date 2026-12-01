@@ -46,6 +46,7 @@ async function request(path: string, init: RequestInit): Promise<unknown> {
       origin_not_allowed: 'عنوان هذه الصفحة غير مسموح به في إعداد الخادم.',
       invalid_request: 'رفض الخادم الطلب بسبب صيغة غير صالحة أو طول يتجاوز الحد؛ قلّل التعليمات الإضافية ثم أعد المحاولة.',
       rate_limited: 'تم تجاوز حد الطلبات المؤقت. انتظر قليلاً ثم حاول مجدداً.',
+      provider_not_configured: 'مسار API العام غير مهيأ لغياب مفتاح المزوّد. لتوليد المقال عبر Manus، اختر Manus Lite في «طريقة التوليد»؛ لا يلزم مفتاح مزوّد لهذا الخيار.',
       service_not_configured: 'لم تكتمل إعدادات خدمة الذكاء الاصطناعي بعد.',
       upstream_error: 'تعذر إكمال الطلب لدى مزود الذكاء الاصطناعي.',
       generation_failed: 'تعذر توليد المحتوى حالياً.',

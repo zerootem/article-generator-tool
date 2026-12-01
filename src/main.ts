@@ -103,9 +103,27 @@ document.getElementById('aiWorkerStatusButton')?.addEventListener('click', async
       status.textContent = 'الخادم متاح، لكن Manus غير مهيأ؛ أضف MANUS_API_KEY كسرّ في Cloudflare Worker.';
       return;
     }
-    status.textContent = result.authenticated
-      ? `تم التحقق من ${result.email || 'الحساب'} — المزوّد ${result.providerConfigured ? 'مهيأ' : 'غير مهيأ'}، النموذج ${result.modelConfigured ? 'مهيأ' : 'غير مهيأ'}، Manus Lite ${result.manusConfigured ? 'مهيأ' : 'غير مهيأ'}.`
-      : 'لم يؤكد الخادم صلاحية الحساب.';
+    const modeLabels: Record<string, string> = {
+      cloud: 'مزود API بمفتاحك',
+      worker: 'الخادم المحمي (مسار API العام)',
+      manus: 'Manus Lite',
+      puter: 'Puter',
+    };
+    const activeMode = selectedMode?.value || '';
+    const modeName = modeLabels[activeMode] || 'غير محدد';
+    const providerStatus = result.providerConfigured
+      ? 'مزود API العام مهيأ'
+      : 'مزود API العام غير مهيأ (لا يلزم لـManus Lite)';
+    const apiModelStatus = result.modelConfigured && result.currentModel
+      ? `نموذج API العام: ${result.currentModel} (ليس نموذج Manus)`
+      : 'نموذج API العام غير محدد';
+    if (!result.authenticated) {
+      status.textContent = 'لم يؤكد الخادم صلاحية الحساب.';
+    } else if (result.manusConfigured && activeMode !== 'manus') {
+      status.textContent = `تم التحقق من ${result.email || 'الحساب'} — Manus Lite مهيأ لكنه غير مختار. الوضع الحالي: ${modeName}. اختر Manus Lite في «طريقة التوليد» لتوليد المقال. ${providerStatus}؛ ${apiModelStatus}.`;
+    } else {
+      status.textContent = `تم التحقق من ${result.email || 'الحساب'} — Manus Lite ${result.manusConfigured ? 'مهيأ ومحدد' : 'غير مهيأ'}؛ ${providerStatus}؛ ${apiModelStatus}.`;
+    }
   } catch (error) {
     status.textContent = error instanceof Error ? error.message : 'تعذر التحقق من الخادم.';
   } finally {

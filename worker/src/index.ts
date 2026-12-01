@@ -185,7 +185,8 @@ async function readBody(request: Request): Promise<unknown | null> {
 
 async function generate(request: Request, env: WorkerEnv, email: string): Promise<Response> {
   const cors = corsHeaders(request.headers.get('Origin') || '');
-  if (!env.AI_PROVIDER_API_KEY || !env.AI_MODEL || !env.AI_SETTINGS || !env.AI_RATE_LIMITER) {
+  if (!env.AI_PROVIDER_API_KEY) return json({ error: 'provider_not_configured' }, 503, cors);
+  if (!env.AI_MODEL || !env.AI_SETTINGS || !env.AI_RATE_LIMITER) {
     return json({ error: 'service_not_configured' }, 503, cors);
   }
   const limit = await checkRateLimit(email, env);
