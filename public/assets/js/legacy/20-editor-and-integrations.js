@@ -2494,12 +2494,17 @@ hintR.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12h13"/><path d="m13 7 5
   function getGenerationMode(){
     const saved = localStorage.getItem(GENERATION_MODE_KEY);
     if (saved === 'puter') return 'puter';
+    if (saved === 'manus' && window.modweebWorkerAI && window.modweebWorkerAI.configured
+      && window.modweebWorkerAI.manusConfigured !== false) return 'manus';
     if (saved === 'worker' && window.modweebWorkerAI && window.modweebWorkerAI.configured) return 'worker';
     return 'cloud';
   }
   function setGenerationMode(mode){
-    const safeMode = mode === 'puter' ? 'puter'
-      : (mode === 'worker' && window.modweebWorkerAI && window.modweebWorkerAI.configured ? 'worker' : 'cloud');
+    let safeMode = 'cloud';
+    if (mode === 'puter') safeMode = 'puter';
+    else if (mode === 'manus' && window.modweebWorkerAI && window.modweebWorkerAI.configured
+      && window.modweebWorkerAI.manusConfigured !== false) safeMode = 'manus';
+    else if (mode === 'worker' && window.modweebWorkerAI && window.modweebWorkerAI.configured) safeMode = 'worker';
     localStorage.setItem(GENERATION_MODE_KEY, safeMode);
     const selector = document.getElementById('aiGenerationMode');
     if (selector && selector.value !== safeMode) selector.value = safeMode;
@@ -2513,16 +2518,24 @@ hintR.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12h13"/><path d="m13 7 5
     const cloudPanel = document.getElementById('aiCloudProviderPanel');
     const workerPanel = document.getElementById('aiWorkerPanel');
     const workerOption = document.getElementById('workerGenerationMode');
+    const manusOption = document.getElementById('manusGenerationMode');
     const puterModel = document.getElementById('aiPuterModel');
     if (workerOption) {
       workerOption.disabled = !(window.modweebWorkerAI && window.modweebWorkerAI.configured);
       workerOption.textContent = workerOption.disabled ? 'خادم محمي — غير مضبوط' : 'خادم محمي — مفاتيح محفوظة في Cloudflare';
     }
+    if (manusOption) {
+      const client = window.modweebWorkerAI;
+      manusOption.disabled = !(client && client.configured) || client.manusConfigured === false;
+      manusOption.textContent = client?.manusConfigured === true
+        ? 'Manus Lite — يتطلب اتصالاً بالإنترنت'
+        : 'Manus Lite — تحقق من إعداد MANUS_API_KEY';
+    }
     if (selector && selector.value !== mode) selector.value = mode;
     if (puterModel && puterModel.value !== getPuterModel()) puterModel.value = getPuterModel();
     if (puterPanel) puterPanel.style.display = mode === 'puter' ? 'block' : 'none';
     if (cloudPanel) cloudPanel.style.display = mode === 'cloud' ? 'block' : 'none';
-    if (workerPanel) workerPanel.style.display = mode === 'worker' ? 'block' : 'none';
+    if (workerPanel) workerPanel.style.display = mode === 'worker' || mode === 'manus' ? 'block' : 'none';
   }
   function getPuterModel(){
     return localStorage.getItem(PUTER_MODEL_KEY) || PUTER_DEFAULT_MODEL;
@@ -2953,6 +2966,7 @@ async function callAI(opts){
     return await window.modweebWorkerAI.generate(opts);
   }
   if (!opts.providerId && getGenerationMode() === 'puter') return await callPuterAI(opts);
+  if (!opts.providerId && getGenerationMode() === 'manus') throw new Error('Manus Lite متاح لتوليد المقال وإعادة محاولته فقط؛ اختر مزود API أو Puter للوظائف الأخرى.');
   const providerId = opts.providerId || getActiveProvider();
   const apiKey     = await getApiKey(providerId);
 

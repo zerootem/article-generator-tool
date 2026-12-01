@@ -259,6 +259,7 @@
         <select id="aiGenerationMode" class="ai-gen-select" onchange="window.modweebAI.setGenerationMode(this.value)">
           <option value="cloud">مزود API — باستخدام مفتاحك</option>
           <option value="worker" id="workerGenerationMode" disabled>خادم محمي — غير مضبوط</option>
+          <option value="manus" id="manusGenerationMode" disabled>Manus Lite — أضف MANUS_API_KEY إلى Worker</option>
           <option value="puter">Puter — بدون مفتاح API</option>
         </select>
         <p class="ai-gen-help">Puter سحابي ويتطلب اتصالاً بالإنترنت. قد يطلب تسجيل الدخول إلى حساب Puter، وتُرسل المطالبات إلى Puter ومزوّد النموذج. الحصة أو الرسوم تخص حساب المستخدم.</p>
@@ -270,7 +271,8 @@
       </details>
       <details id="aiWorkerPanel" class="ai-gen-subcard" hidden>
         <summary class="ai-gen-subcard-title">الخادم الآمن</summary>
-        <p class="ai-gen-help">يرسل المقال إلى Cloudflare Worker المحمي؛ لا يرسل مفتاح المزود إلى المتصفح. هذا الخيار لا يعمل إلا بعد ضبط VITE_WORKER_URL وCloudflare Access وبيانات الأسرار.</p>
+        <p class="ai-gen-help">يرسل الطلب إلى Cloudflare Worker المحمي؛ لا يرسل مفتاح المزود أو Manus إلى المتصفح. Manus Lite مخصص لتوليد المقال وإعادة محاولة التوليد فقط، ويتطلب ضبط VITE_WORKER_URL وCloudflare Access وإضافة MANUS_API_KEY كسرّ في Cloudflare Worker.</p>
+        <p class="ai-gen-help">ملاحظة الحصة: توثيق API يؤكد اختيار ملف Lite، لكنه لا يؤكد أن المهام المنشأة عبر API تُحتسب ضمن الأرصدة اليومية لتطبيق Manus؛ راجع صفحة الاستخدام في حسابك قبل الاعتماد على ذلك.</p>
         <label for="aiWorkerModelSelect" class="ai-gen-help">النموذج الافتراضي المسموح</label>
         <select id="aiWorkerModelSelect" class="ai-gen-select" disabled><option value="">تحقق من إعداد الخادم أولاً</option></select>
         <div class="ai-gen-inline">

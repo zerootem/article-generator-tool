@@ -1515,6 +1515,21 @@ function aiNotifyOptionalReset(){
 }
 window.resetAiOptionalElements = resetAiOptionalElements;
 
+async function aiCallForArticle(request){
+    if (window.modweebAI?.getGenerationMode?.() === 'manus') {
+        const worker = window.modweebWorkerAI;
+        if (!worker || !worker.configured) throw new Error('manus_not_configured');
+        return await worker.generateManus({
+            ...request,
+            onProgress(message){
+                const progressText = document.getElementById('aiProgressText');
+                if (progressText) progressText.textContent = message;
+            }
+        });
+    }
+    return await window.modweebAI.call(request);
+}
+
 async function aiGenerateArticle(){
     if (window.modweebArticleGenerationInProgress) {
         modweebShowStatus('التوليد جارٍ بالفعل؛ انتظر اكتمال العملية قبل بدء توليد آخر', 3500);
@@ -1529,7 +1544,7 @@ async function aiGenerateArticle(){
         return;
     }
     const generationMode = window.modweebAI.getGenerationMode();
-    const noKeyMode = generationMode === 'puter' || generationMode === 'worker';
+    const noKeyMode = generationMode === 'puter' || generationMode === 'worker' || generationMode === 'manus';
     const activeProvider = window.modweebAI.getActiveProvider();
     if (!noKeyMode && window.modweebAgent && !window.modweebAgent.hasKey(activeProvider)) {
         modweebShowStatus('أضف مفتاح API للمزود المختار أولاً؛ فتح الإعدادات…', 2500);
@@ -1611,7 +1626,7 @@ async function aiGenerateArticle(){
     const { systemPrompt, userPrompt } = window.modweebPrompts.article(params);
         /* محاولة المزود المختار أولاً */
         window.modweebGenLog?.stage(1, 'تم إرسال الطلب إلى النموذج المختار');
-        const raw = await window.modweebAI.call({
+        const raw = await aiCallForArticle({
             systemPrompt, userPrompt,
             maxTokens: 16000,
             temperature: 0.7,
@@ -1626,7 +1641,7 @@ async function aiGenerateArticle(){
         /* استجابة ناقصة أو غير قابلة للتحليل: محاولة إصلاح تلقائية واحدة قبل إظهار الفشل. */
         if (!data || !Array.isArray(data.sections) || data.sections.length === 0) {
             window.modweebGenLog?.stage(3, 'الاستجابة غير مكتملة؛ إعادة محاولة تلقائية مختصرة');
-            const retryRaw = await window.modweebAI.call({
+            const retryRaw = await aiCallForArticle({
                 systemPrompt: systemPrompt + '\nأولوية قصوى: يجب أن يبقى JSON مكتملاً وقابلاً للتحليل؛ اختصر الفقرات قبل أن تقطع البنية.',
                 userPrompt: userPrompt + '\n\n[إعادة محاولة] استجابتك السابقة لم تكن JSON مكتملاً أو لم تحتوِ أقساماً صالحة. أخرج الآن JSON صالحاً ومكتملاً فقط بنفس المخطط، بفقرات أقصر قليلاً، وأغلق كل الأقواس والاقتباسات.',
                 maxTokens: 8192,

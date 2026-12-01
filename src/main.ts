@@ -19,6 +19,7 @@ export interface WorkerAIRequest {
   model?: string;
   providerId?: string;
   jsonMode?: boolean;
+  onProgress?: (message: string) => void;
 }
 
 declare global {
@@ -29,7 +30,9 @@ declare global {
     };
     modweebWorkerAI?: {
       configured: boolean;
+      manusConfigured: boolean | null;
       generate: (request: WorkerAIRequest) => Promise<string>;
+      generateManus: (request: WorkerAIRequest) => Promise<string>;
       adminStatus: () => Promise<unknown>;
       saveModel: (model: string) => Promise<void>;
     };
@@ -47,6 +50,7 @@ window.ModweebEditorRanges = {
   findActive: findActiveRange,
 };
 window.modweebWorkerAI = workerAI;
+(window as any).modweebAI?.refreshModeUI?.();
 window.modweebNormalizeArticleSections = normalizeArticleSections;
 window.modweebAnalyzeArticleHtml = analyzeArticleHtml;
 window.modweebAnalyzeArticleSections = analyzeArticleSections;
@@ -69,6 +73,7 @@ document.getElementById('aiWorkerStatusButton')?.addEventListener('click', async
       email?: string;
       providerConfigured?: boolean;
       modelConfigured?: boolean;
+      manusConfigured?: boolean;
       settingsReady?: boolean;
       allowedModels?: string[];
       currentModel?: string;
@@ -85,8 +90,21 @@ document.getElementById('aiWorkerStatusButton')?.addEventListener('click', async
       modelSelect.disabled = result.allowedModels.length === 0;
       if (saveButton) saveButton.disabled = result.allowedModels.length === 0;
     }
+    const manusOption = document.getElementById('manusGenerationMode') as HTMLOptionElement | null;
+    if (manusOption) {
+      manusOption.disabled = result.manusConfigured !== true;
+      manusOption.textContent = result.manusConfigured
+        ? 'Manus Lite — يتطلب اتصالاً بالإنترنت'
+        : 'Manus Lite — أضف MANUS_API_KEY إلى Worker';
+    }
+    const selectedMode = document.getElementById('aiGenerationMode') as HTMLSelectElement | null;
+    if (result.manusConfigured !== true && selectedMode?.value === 'manus') {
+      (window as any).modweebAI?.setGenerationMode('worker');
+      status.textContent = 'الخادم متاح، لكن Manus غير مهيأ؛ أضف MANUS_API_KEY كسرّ في Cloudflare Worker.';
+      return;
+    }
     status.textContent = result.authenticated
-      ? `تم التحقق من ${result.email || 'الحساب'} — المزوّد ${result.providerConfigured ? 'مهيأ' : 'غير مهيأ'}، النموذج ${result.modelConfigured ? 'مهيأ' : 'غير مهيأ'}.`
+      ? `تم التحقق من ${result.email || 'الحساب'} — المزوّد ${result.providerConfigured ? 'مهيأ' : 'غير مهيأ'}، النموذج ${result.modelConfigured ? 'مهيأ' : 'غير مهيأ'}، Manus Lite ${result.manusConfigured ? 'مهيأ' : 'غير مهيأ'}.`
       : 'لم يؤكد الخادم صلاحية الحساب.';
   } catch (error) {
     status.textContent = error instanceof Error ? error.message : 'تعذر التحقق من الخادم.';
@@ -175,7 +193,8 @@ function selectTab(buttonSelector: string, activeButton: HTMLElement | null, pan
 function syncProviderSettings(): void {
   const mode = (byId('aiGenerationMode') as HTMLSelectElement | null)?.value || 'puter';
   const isCloud = mode === 'cloud';
-  const isWorker = mode === 'worker';
+  const isWorker = mode === 'worker' || mode === 'manus';
+  const isManus = mode === 'manus';
   const isPuter = mode === 'puter';
   const visible = (id: string, show: boolean) => {
     const el = byId(id);
@@ -190,7 +209,7 @@ function syncProviderSettings(): void {
   ['aiCloudKeysAccordion', 'aiagentTabs', 'aiagentProvider', 'aiAgentLockScreen', 'aiagentStatus'].forEach((id) => visible(id, isCloud));
   ['aiagentSaveBtn', 'aiagentTestBtn', 'aiagentClearBtn'].forEach((id) => visible(id, isCloud));
   const title = byId('aiGenerationSettingsTitle');
-  if (title) title.textContent = isCloud ? 'مزود API وإدارة المفتاح' : isWorker ? 'النموذج الآمن على الخادم' : 'نموذج Puter';
+  if (title) title.textContent = isCloud ? 'مزود API وإدارة المفتاح' : isManus ? 'Manus Lite عبر الخادم الآمن' : isWorker ? 'النموذج الآمن على الخادم' : 'نموذج Puter';
 }
 
 (window as any).setAIPopupTab = (name: 'generate' | 'settings') => {
