@@ -10,7 +10,7 @@ The Manus API documentation confirms the `lite` task profile, but does not estab
 
 ## Account details still required
 
-Protect the Worker in **Workers & Pages > the Worker > Access** and select an owner-restrictive policy. Record the Access application's AUD tag and set it as `POLICY_AUD`; set `ADMIN_EMAIL` to the exact email allowed to use the API. Worker-level Access supplies the identity through `ctx.access`; `TEAM_DOMAIN` is needed only for the legacy request-header JWT verification fallback. Set the GitHub Pages origin in `ALLOWED_ORIGINS`; the default assumes the public site is served from `https://zerootem.github.io`.
+Protect the Worker in **Workers & Pages > the Worker > Access** and select an owner-restrictive policy. Record the Access application's AUD tag and set it as `POLICY_AUD`; set `ADMIN_EMAIL` to the exact email allowed to use the API. Worker-level Access supplies the identity through `ctx.access`; `TEAM_DOMAIN` is needed only for the legacy request-header JWT verification fallback. `keep_vars = true` preserves dashboard-managed variables when Wrangler deploys. Set the GitHub Pages origin in `ALLOWED_ORIGINS`; the default assumes the public site is served from `https://zerootem.github.io`.
 
 Create a KV namespace for `AI_SETTINGS`, then replace the placeholder namespace ID in `wrangler.toml`. The rate-limit `namespace_id` must be unique within the Cloudflare account; choose an unused integer. Cloudflare's Worker rate limiting is approximate and local to each Cloudflare location, so it is not a strict global spending cap. Configure separate provider-side billing limits and alerts.
 

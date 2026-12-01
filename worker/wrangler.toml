@@ -2,6 +2,7 @@ name = "article-generator-api"
 main = "src/index.ts"
 compatibility_date = "2026-11-14"
 workers_dev = true
+keep_vars = true
 
 [vars]
 # Replace placeholders through Cloudflare Dashboard; no secret values belong in this file.
