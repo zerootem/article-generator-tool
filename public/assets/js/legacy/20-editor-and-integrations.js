@@ -2520,6 +2520,10 @@ hintR.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12h13"/><path d="m13 7 5
     const workerOption = document.getElementById('workerGenerationMode');
     const manusOption = document.getElementById('manusGenerationMode');
     const puterModel = document.getElementById('aiPuterModel');
+    const workerModelLabel = document.getElementById('aiWorkerModelLabel');
+    const workerModelSelect = document.getElementById('aiWorkerModelSelect');
+    const workerModelSave = document.getElementById('aiWorkerSaveModelButton');
+    const manusModelNote = document.getElementById('aiManusModelNote');
     if (workerOption) {
       workerOption.disabled = !(window.modweebWorkerAI && window.modweebWorkerAI.configured);
       workerOption.textContent = workerOption.disabled ? 'خادم محمي — غير مضبوط' : 'خادم محمي — مفاتيح محفوظة في Cloudflare';
@@ -2536,6 +2540,10 @@ hintR.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12h13"/><path d="m13 7 5
     if (puterPanel) puterPanel.style.display = mode === 'puter' ? 'block' : 'none';
     if (cloudPanel) cloudPanel.style.display = mode === 'cloud' ? 'block' : 'none';
     if (workerPanel) workerPanel.style.display = mode === 'worker' || mode === 'manus' ? 'block' : 'none';
+    if (workerModelLabel) workerModelLabel.style.display = mode === 'manus' ? 'none' : '';
+    if (workerModelSelect) workerModelSelect.style.display = mode === 'manus' ? 'none' : '';
+    if (workerModelSave) workerModelSave.style.display = mode === 'manus' ? 'none' : '';
+    if (manusModelNote) manusModelNote.style.display = mode === 'manus' ? 'block' : 'none';
   }
   function getPuterModel(){
     return localStorage.getItem(PUTER_MODEL_KEY) || PUTER_DEFAULT_MODEL;

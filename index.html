@@ -273,8 +273,9 @@
         <summary class="ai-gen-subcard-title">الخادم الآمن</summary>
         <p class="ai-gen-help">يرسل الطلب إلى Cloudflare Worker المحمي؛ لا يرسل مفتاح المزود أو Manus إلى المتصفح. Manus Lite مخصص لتوليد المقال وإعادة محاولة التوليد فقط، ويتطلب ضبط VITE_WORKER_URL وCloudflare Access وإضافة MANUS_API_KEY كسرّ في Cloudflare Worker.</p>
         <p class="ai-gen-help">ملاحظة الحصة: توثيق API يؤكد اختيار ملف Lite، لكنه لا يؤكد أن المهام المنشأة عبر API تُحتسب ضمن الأرصدة اليومية لتطبيق Manus؛ راجع صفحة الاستخدام في حسابك قبل الاعتماد على ذلك.</p>
-        <label for="aiWorkerModelSelect" class="ai-gen-help">النموذج الافتراضي المسموح</label>
+        <label id="aiWorkerModelLabel" for="aiWorkerModelSelect" class="ai-gen-help">نموذج مسار API العام فقط</label>
         <select id="aiWorkerModelSelect" class="ai-gen-select" disabled><option value="">تحقق من إعداد الخادم أولاً</option></select>
+        <p id="aiManusModelNote" class="ai-gen-help" style="display:none">Manus Lite لا يستخدم نموذج مسار API العام؛ بل يعمل بملف Lite مستقل.</p>
         <div class="ai-gen-inline">
           <button type="button" id="aiWorkerStatusButton" class="modweeb-gen-btn secondary">التحقق من إعداد الخادم</button>
           <button type="button" id="aiWorkerSaveModelButton" class="modweeb-gen-btn primary" disabled>حفظ النموذج</button>
