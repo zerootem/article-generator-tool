@@ -2654,6 +2654,37 @@ hintR.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12h13"/><path d="m13 7 5
     catch(e){ return ''; }
   }
 
+  let workerProviderCache = { at: 0, vaultConfigured: false, providers: {} };
+  async function hasWorkerProviderKey(providerId, forceRefresh){
+    const client = window.modweebWorkerAI;
+    if (!client || !client.configured || typeof client.getProviderStatus !== 'function') return false;
+    if (forceRefresh || Date.now() - workerProviderCache.at > 60000){
+      try {
+        const status = await client.getProviderStatus();
+        workerProviderCache = { at: Date.now(), vaultConfigured: status.vaultConfigured === true, providers: status.providers || {} };
+      } catch(e){
+        if (!workerProviderCache.at || Date.now() - workerProviderCache.at > 120000) return false;
+      }
+    }
+    return workerProviderCache.vaultConfigured && workerProviderCache.providers[providerId] === true;
+  }
+
+  async function callWorkerProvider(providerId, model, opts, operation){
+    if (!window.modweebWorkerAI || typeof window.modweebWorkerAI.generateProvider !== 'function') throw new Error('الخادم الآمن غير متاح لهذا المزود.');
+    const result = await window.modweebWorkerAI.generateProvider({
+      providerId, requestId: opts.requestId || crypto.randomUUID(), operation: operation || 'chat',
+      systemPrompt: opts.systemPrompt || '', userPrompt: opts.userPrompt || '', model,
+      jsonMode: !!opts.jsonMode, maxTokens: Number(opts.maxTokens) || 4000,
+      temperature: typeof opts.temperature === 'number' ? opts.temperature : 0.7,
+      webSearch: !!opts.webSearch, analysisDepth: opts.analysisDepth === 'deep' ? 'deep' : 'balanced',
+      images: Array.isArray(opts.images) ? opts.images : [],
+    });
+    opts._workerSources = result.sources || [];
+    opts._workerUsage = result.usage || {};
+    opts._workerUsageTracked = result.usageTracked === true;
+    return result.text;
+  }
+
   /* استرجاع اسم النموذج المخصص (إن وُجد) */
   function getModel(providerId){
     return localStorage.getItem('modweebModel_' + providerId) || MODEL_DEFAULTS[providerId];
@@ -2742,6 +2773,12 @@ hintR.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12h13"/><path d="m13 7 5
 
 /* جلب النماذج المتاحة من المزود */
 async function fetchAvailableModels(providerId, apiKey){
+  if (await hasWorkerProviderKey(providerId)){
+    try {
+      const models = await window.modweebWorkerAI.providerModels(providerId);
+      return models.map((model) => model.id).filter(Boolean);
+    } catch(e){ return []; }
+  }
   const urls = {
     openai:     'https://api.openai.com/v1/models',
     openrouter: 'https://openrouter.ai/api/v1/models',
@@ -2902,8 +2939,9 @@ function getSmartChatModelCapabilities(model){
 
 async function callOpenAIResponses(opts){
   if (getGenerationMode() !== 'cloud' || getActiveProvider() !== 'openai') throw new Error('تتطلب هذه الميزة اختيار مزوّد OpenAI في وضع API.');
-  const apiKey = await getApiKey('openai');
-  if (!apiKey) throw new Error('أضف مفتاح OpenAI وافتح الخزنة أولاً.');
+  const workerKey = await hasWorkerProviderKey('openai');
+  const apiKey = workerKey ? '' : await getApiKey('openai');
+  if (!workerKey && !apiKey) throw new Error('أضف مفتاح OpenAI وافتح الخزنة أولاً أو انقل المفتاح إلى الخزنة الآمنة في Cloudflare.');
   const model = opts.model || getModel('openai');
   const modelCapabilities = getSmartChatModelCapabilities(model);
   if (opts.webSearch && !modelCapabilities.webSearch) throw new Error('البحث الموثق غير مدعوم لهذا النموذج بحسب قائمة التوافق الحالية.');
@@ -2929,6 +2967,20 @@ async function callOpenAIResponses(opts){
   }
   if (modelCapabilities.deepReasoning && (opts.analysisDepth === 'deep' || opts.webSearch)) {
     body.reasoning = { effort: opts.analysisDepth === 'deep' ? 'high' : 'medium' };
+  }
+  if (workerKey) {
+    const result = await window.modweebWorkerAI.generateProvider({
+      providerId: 'openai', requestId: opts.requestId || crypto.randomUUID(), operation: 'responses',
+      systemPrompt: opts.systemPrompt || '', userPrompt: opts.userPrompt || '', model,
+      maxTokens: Math.min(Number(opts.maxTokens) || 12000, 16000), temperature: Number(opts.temperature) || 0.7,
+      jsonMode: !!opts.jsonMode, webSearch: !!opts.webSearch,
+      analysisDepth: opts.analysisDepth === 'deep' ? 'deep' : 'balanced',
+      images: Array.isArray(opts.images) ? opts.images : [],
+    });
+    opts._workerSources = result.sources || [];
+    opts._workerUsage = result.usage || {};
+    opts._workerUsageTracked = result.usageTracked === true;
+    return { text: result.text, sources: opts._workerSources };
   }
   const response = await fetch('https://api.openai.com/v1/responses', {
     method: 'POST',
@@ -2973,10 +3025,12 @@ async function callSmartChat(opts){
   if (opts.webSearch && !caps.webSearch) throw new Error('اختر نموذج OpenAI متوافقاً مع البحث الموثق في وضع API؛ ويمكنك استخدام البحث اليدوي.');
   if (Array.isArray(opts.images) && opts.images.length && !caps.vision) throw new Error('اختر نموذج OpenAI يدعم إدخال الصور في وضع API، أو أزل الصور المرفقة.');
   if (getGenerationMode() === 'cloud' && getActiveProvider() === 'openai') return await callOpenAIResponses(opts);
-  return { text: await callAI(opts), sources: [] };
+  const text = await callAI(opts);
+  return { text, sources: Array.isArray(opts._workerSources) ? opts._workerSources : [] };
 }
 
 async function callAI(opts){
+  opts.requestId = opts.requestId || crypto.randomUUID();
   if (!opts.providerId && getGenerationMode() === 'worker') {
     if (!window.modweebWorkerAI || !window.modweebWorkerAI.configured) throw new Error('الخادم الآمن غير مضبوط بعد.');
     return await window.modweebWorkerAI.generate(opts);
@@ -2987,25 +3041,30 @@ async function callAI(opts){
     return await window.modweebWorkerAI.generateManus({ ...opts, taskType: opts.taskType || 'ai' });
   }
   const providerId = opts.providerId || getActiveProvider();
-  const apiKey     = await getApiKey(providerId);
+  const workerKey  = await hasWorkerProviderKey(providerId);
+  const apiKey     = workerKey ? '' : await getApiKey(providerId);
 
   /* لا يوجد مفتاح صالح: لا نرسل محتوى المستخدم إلى خادم وسيط */
-  if (!apiKey){
+  if (!workerKey && !apiKey){
     const savedButLocked = !!(window.modweebAgent && typeof window.modweebAgent.hasKey === 'function' && window.modweebAgent.hasKey(providerId));
     throw new Error(savedButLocked ? 'agent_locked' : 'no_key');
   }
 
   const initialModel = opts.model || getModel(providerId);
+  const invoke = (model) => {
+    const callOpts = model === initialModel ? opts : { ...opts, requestId: crypto.randomUUID() };
+    return workerKey ? callWorkerProvider(providerId, model, callOpts, 'chat') : attemptCall(providerId, apiKey, model, opts);
+  };
 
   /* المحاولة الأولى */
   try {
-    return await attemptCall(providerId, apiKey, initialModel, opts);
+    return await invoke(initialModel);
   } catch(firstErr){
     /* هل الخطأ بسبب النموذج تحديداً؟ */
     const msg = String(firstErr.message || '');
-    const modelProblem = /model|does not exist|does not have access|not found|no access|invalid.*model|permission/i.test(msg)
-                      || firstErr.httpStatus === 404
-                      || firstErr.httpStatus === 403;
+    const modelProblem = firstErr.code === 'provider_model_not_found'
+                      || (firstErr.httpStatus === 404 && /model|نموذج|النموذج/i.test(msg))
+                      || /does not exist|invalid.*model|unknown model/i.test(msg);
 
     if (!modelProblem) throw firstErr;
 
@@ -3036,7 +3095,7 @@ async function callAI(opts){
     }
 
     /* أعد المحاولة بالنموذج الجديد */
-    return await attemptCall(providerId, apiKey, fallbackModel, opts);
+    return await invoke(fallbackModel);
   }
 }
 
@@ -3143,6 +3202,14 @@ function escapeRawControlChars(text){
     setModel,
     modelDefaults: MODEL_DEFAULTS,
     listProviders: () => Object.keys(MODEL_DEFAULTS),
+    refreshProviderVault: async () => {
+      workerProviderCache.at = 0;
+      try {
+        const status = await window.modweebWorkerAI.getProviderStatus();
+        workerProviderCache = { at: Date.now(), vaultConfigured: status.vaultConfigured === true, providers: status.providers || {} };
+        return status;
+      } catch { return null; }
+    },
     getGenerationMode,
     setGenerationMode,
     getPuterModel,
@@ -3618,18 +3685,23 @@ renderActiveProviderSelect();  // ← جديد: تحديث القائمة (لأ�
   async function testProvider(){
     const input = document.getElementById('aiagentKeyInput');
     if (!input) return;
+    const remoteKey = await hasWorkerProviderKey(currentProvider, true);
     let key = input.value.trim();
-    if (!key && state.keys[currentProvider]){
+    if (!remoteKey && !key && state.keys[currentProvider]){
       key = await decryptText(state.keys[currentProvider]);
     }
-    if (!key){
+    if (!remoteKey && !key){
       setStatus(' لا يوجد مفتاح للاختبار', 'err');
       return;
     }
     setStatus('جاري اختبار الاتصال..', 'loading');
     try{
       let ok = false, errMsg = '';
-      if (currentProvider === 'openai'){
+      if (remoteKey){
+        const models = await window.modweebWorkerAI.providerModels(currentProvider);
+        ok = models.length > 0;
+        errMsg = ok ? `اتصال آمن ناجح — ${models.length} نموذج متاح` : 'تعذر جلب النماذج من المزود عبر الخادم الآمن';
+      } else if (currentProvider === 'openai'){
         const r = await fetch('https://api.openai.com/v1/models', {
           headers: { 'Authorization': 'Bearer ' + key }
         });
@@ -3674,7 +3746,7 @@ renderActiveProviderSelect();  // ← جديد: تحديث القائمة (لأ�
         });
         ok = r.ok; if(!ok) errMsg = 'HTTP ' + r.status;
       }
-      if (ok) setStatus(' الاتصال ناجح , المفتاح صالح', 'ok');
+      if (ok) setStatus(remoteKey ? ` ${errMsg}` : ' الاتصال ناجح , المفتاح صالح', 'ok');
       else setStatus(' فشل الاتصال: ' + errMsg, 'err');
     }catch(e){
       setStatus(' تعذّر الاتصال: ' + (e.message || 'CORS أو شبكة'), 'err');

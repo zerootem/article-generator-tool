@@ -693,6 +693,13 @@ html.dark .mw-scroll-hint-left::before,body.dark .mw-scroll-hint-left::before{ba
 html.dark .aiagent-status.ok,body.dark .aiagent-status.ok{background:var(--statusOkBg);color:var(--statusOkTx);border-color:var(--statusOkBd)}
 html.dark .aiagent-status.err,body.dark .aiagent-status.err{background:var(--statusErrBg);color:var(--statusErrTx);border-color:var(--statusErdBd)}
 #aiagentClearBtn{display:none}#aiagentClearBtn.show{display:inline-flex}
+.ai-usage-panel{margin-top:12px;padding:10px 11px;border:1px solid var(--contentL);border-radius:9px;background:var(--contentBa);display:flex;flex-direction:column;gap:7px}
+.ai-usage-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--bodyC);font-size:11px}
+.ai-usage-heading .modweeb-gen-btn{min-height:30px;padding:5px 9px;font-size:10px;white-space:nowrap}
+.ai-usage-summary{color:var(--bodyC);font-size:10.5px;line-height:1.8;overflow-wrap:anywhere}
+.ai-usage-summary .ai-usage-muted{color:var(--notifC)}
+.ai-usage-panel .ai-gen-help{margin:0;font-size:10px;line-height:1.65}
+@media(max-width:480px){.ai-usage-heading{align-items:flex-start;flex-direction:column}.ai-usage-heading .modweeb-gen-btn{align-self:flex-start}}
 
 /* ============================================================
    40 | إعدادات بلوجر (Blogger Settings)

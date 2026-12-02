@@ -105,36 +105,43 @@ describe('worker API guardrails', () => {
 
 describe('Manus Lite task flow', () => {
   const owner = 'owner@example.com';
+  const requestId = '123e4567-e89b-42d3-a456-426614174000';
   const taskRequest = () => new Request('https://worker.example/api/manus/create', {
     method: 'POST',
     headers: { Origin: allowedOrigin, 'Content-Type': 'text/plain;charset=UTF-8' },
-    body: JSON.stringify({ systemPrompt: 'Write a valid article JSON.', userPrompt: 'Topic: privacy' }),
+    body: JSON.stringify({ systemPrompt: 'Write a valid article JSON.', userPrompt: 'Topic: privacy', requestId }),
   });
 
   it('validates bounded non-empty prompts', () => {
-    expect(validateManusPayload({ systemPrompt: 'rules', userPrompt: 'topic' })).toMatchObject({
-      systemPrompt: 'rules', userPrompt: 'topic', jsonMode: false, webSearch: false, analysisDepth: 'balanced', taskType: 'ai',
+    expect(validateManusPayload({ systemPrompt: 'rules', userPrompt: 'topic', requestId })).toMatchObject({
+      systemPrompt: 'rules', userPrompt: 'topic', requestId, jsonMode: false, webSearch: false, analysisDepth: 'balanced', taskType: 'ai',
     });
     expect(validateManusPayload({ systemPrompt: ' ', userPrompt: 'topic' })).toBeNull();
-    expect(validateManusPayload({ systemPrompt: 'x'.repeat(21_310), userPrompt: 'topic' })).not.toBeNull();
-    expect(validateManusPayload({ systemPrompt: 'x'.repeat(26_001), userPrompt: 'topic' })).toBeNull();
-    expect(validateManusPayload({ systemPrompt: 'rules', userPrompt: 'y'.repeat(16_001) })).toBeNull();
-    expect(validateManusPayload({ systemPrompt: 'x'.repeat(20_000), userPrompt: 'y'.repeat(6_001) })).toBeNull();
+    expect(validateManusPayload({ systemPrompt: 'x'.repeat(21_310), userPrompt: 'topic', requestId })).not.toBeNull();
+    expect(validateManusPayload({ systemPrompt: 'x'.repeat(26_001), userPrompt: 'topic', requestId })).toBeNull();
+    expect(validateManusPayload({ systemPrompt: 'rules', userPrompt: 'y'.repeat(16_001), requestId })).toBeNull();
+    expect(validateManusPayload({ systemPrompt: 'x'.repeat(20_000), userPrompt: 'y'.repeat(6_001), requestId })).toBeNull();
   });
 
   it('creates a private Lite task and stores its upstream ID only in owner-bound KV', async () => {
     const values = new Map<string, string>();
     const put = vi.fn(async (key: string, value: string, options?: { expirationTtl?: number }) => {
       values.set(key, value);
-      expect(options?.expirationTtl).toBe(86_400);
+      if (key.startsWith('manus-task:') || key.startsWith('manus-request:')) expect(options?.expirationTtl).toBe(86_400);
     });
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
-      new Response(JSON.stringify({ task_id: 'upstream-task-123' }), { status: 200 }));
+    const get = async <T = unknown>(key: string, _type?: 'json'): Promise<T | null> => {
+      const value = values.get(key);
+      return value ? JSON.parse(value) as T : null;
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) =>
+      String(input).endsWith('/usage.availableCredits')
+        ? new Response(JSON.stringify({ total_credits: 25 }), { status: 200 })
+        : new Response(JSON.stringify({ task_id: 'upstream-task-123' }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     const env: WorkerEnv = {
       ...baseEnv,
       MANUS_API_KEY: 'test-manus-secret',
-      AI_SETTINGS: { get: async () => null, put },
+      AI_SETTINGS: { get, put },
       AI_RATE_LIMITER: { limit: async () => ({ success: true }) },
     };
 
@@ -142,38 +149,107 @@ describe('Manus Lite task flow', () => {
     const body = await response.json() as { jobId?: string };
     expect(response.status).toBe(200);
     expect(body.jobId).toMatch(/^[0-9a-f-]{36}$/i);
-    expect(values.size).toBe(1);
-    expect(JSON.parse([...values.values()][0])).toEqual({ taskId: 'upstream-task-123', email: owner });
+    expect(values.size).toBe(3);
+    expect([...values.entries()].find(([key]) => key.startsWith('manus-task:'))?.[1]).toEqual(JSON.stringify({ taskId: 'upstream-task-123', email: owner }));
     expect(JSON.stringify(body)).not.toContain('upstream-task-123');
     expect(put).toHaveBeenCalledWith(expect.stringMatching(/^manus-task:/), expect.any(String), { expirationTtl: 86_400 });
 
-    const [url, init] = fetchMock.mock.calls[0];
+    const [url, init] = fetchMock.mock.calls.find(([value]) => String(value).endsWith('/v2/task.create'))!;
     expect(String(url)).toBe('https://api.manus.ai/v2/task.create');
     expect(new Headers(init?.headers).get('x-manus-api-key')).toBe('test-manus-secret');
     const upstreamBody = JSON.parse(String(init?.body));
-    expect(upstreamBody).toMatchObject({ agent_profile: 'lite', share_visibility: 'private', interactive_mode: false });
+    expect(upstreamBody).toMatchObject({ agent_profile: 'lite', share_visibility: 'private', interactive_mode: false, hide_in_task_list: true });
     expect(upstreamBody.message.content).toHaveLength(1);
     expect(upstreamBody.message.content[0].text).toContain('Write a valid article JSON.');
     expect(upstreamBody.message.content[0].text).toContain('Topic: privacy');
   });
 
+  it('returns the prior job for the same requestId and refuses a changed payload under that ID', async () => {
+    const values = new Map<string, string>();
+    const get = async <T = unknown>(key: string): Promise<T | null> => values.has(key) ? JSON.parse(values.get(key)!) as T : null;
+    const put = async (key: string, value: string) => { values.set(key, value); };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => String(input).endsWith('/usage.availableCredits')
+      ? new Response(JSON.stringify({ total_credits: 25 }), { status: 200 })
+      : new Response(JSON.stringify({ task_id: 'only-one-upstream-task' }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const env: WorkerEnv = {
+      ...baseEnv, MANUS_API_KEY: 'test-manus-secret', AI_SETTINGS: { get, put },
+      AI_RATE_LIMITER: { limit: async () => ({ success: true }) },
+    };
+    const first = await createManusTask(taskRequest(), env, owner);
+    const firstBody = await first.json() as { jobId: string };
+    const second = await createManusTask(taskRequest(), env, owner);
+    const secondBody = await second.json() as { jobId: string; duplicate?: boolean };
+    expect(secondBody).toMatchObject({ jobId: firstBody.jobId, duplicate: true });
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/v2/task.create'))).toHaveLength(1);
+
+    const changed = new Request('https://worker.example/api/manus/create', {
+      method: 'POST', headers: { Origin: allowedOrigin },
+      body: JSON.stringify({ systemPrompt: 'Write a valid article JSON.', userPrompt: 'Different prompt', requestId }),
+    });
+    const conflict = await createManusTask(changed, env, owner);
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toEqual({ error: 'manus_request_conflict' });
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/v2/task.create'))).toHaveLength(1);
+  });
+
+  it('does not submit to Manus when the official balance is zero and caches the preflight failure', async () => {
+    const values = new Map<string, string>();
+    const get = async <T = unknown>(key: string): Promise<T | null> => values.has(key) ? JSON.parse(values.get(key)!) as T : null;
+    const put = async (key: string, value: string) => { values.set(key, value); };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ total_credits: 0 }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const env: WorkerEnv = {
+      ...baseEnv, MANUS_API_KEY: 'test-manus-secret', AI_SETTINGS: { get, put },
+      AI_RATE_LIMITER: { limit: async () => ({ success: true }) },
+    };
+    const first = await createManusTask(taskRequest(), env, owner);
+    const second = await createManusTask(taskRequest(), env, owner);
+    expect(first.status).toBe(402);
+    expect(await first.json()).toEqual({ error: 'manus_no_available_credits' });
+    expect(await second.json()).toEqual({ error: 'manus_no_available_credits' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('locks an ambiguous Manus creation result and refuses a second upstream submission', async () => {
+    const values = new Map<string, string>();
+    const get = async <T = unknown>(key: string): Promise<T | null> => values.has(key) ? JSON.parse(values.get(key)!) as T : null;
+    const put = async (key: string, value: string) => { values.set(key, value); };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith('/usage.availableCredits')) return new Response(JSON.stringify({ total_credits: 25 }), { status: 200 });
+      throw new Error('connection dropped after submission');
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const env: WorkerEnv = {
+      ...baseEnv, MANUS_API_KEY: 'test-manus-secret', AI_SETTINGS: { get, put },
+      AI_RATE_LIMITER: { limit: async () => ({ success: true }) },
+    };
+    const first = await createManusTask(taskRequest(), env, owner);
+    const second = await createManusTask(taskRequest(), env, owner);
+    expect(await first.json()).toEqual({ error: 'manus_service_unavailable' });
+    expect(await second.json()).toEqual({ error: 'manus_result_unknown' });
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/v2/task.create'))).toHaveLength(1);
+  });
+
   it('validates chat options and image data without accepting mismatched or oversized images', () => {
     const valid = validateManusPayload({
-      systemPrompt: 'chat rules', userPrompt: 'describe this image', jsonMode: false,
+      systemPrompt: 'chat rules', userPrompt: 'describe this image', requestId, jsonMode: false,
       webSearch: true, analysisDepth: 'deep', taskType: 'chat',
       images: [{ name: 'photo.png', mimeType: 'image/png', dataUrl: 'data:image/png;base64,aGVsbG8=' }],
     });
     expect(valid).toMatchObject({ webSearch: true, analysisDepth: 'deep', taskType: 'chat' });
     expect(valid?.images?.[0]).toMatchObject({ name: 'photo.png', mimeType: 'image/png' });
-    expect(validateManusPayload({ systemPrompt: 'rules', userPrompt: 'look', images: [{
+    expect(validateManusPayload({ systemPrompt: 'rules', userPrompt: 'look', requestId, images: [{
       name: 'bad.png', mimeType: 'image/jpeg', dataUrl: 'data:image/png;base64,aGVsbG8=',
     }] })).toBeNull();
-    expect(validateManusPayload({ systemPrompt: 'rules', userPrompt: 'look', taskType: 'image' })).toMatchObject({ taskType: 'image' });
-    expect(validateManusPayload({ systemPrompt: 'rules', userPrompt: 'look', taskType: 'unknown' })).toBeNull();
+    expect(validateManusPayload({ systemPrompt: 'rules', userPrompt: 'look', requestId, taskType: 'image' })).toMatchObject({ taskType: 'image' });
+    expect(validateManusPayload({ systemPrompt: 'rules', userPrompt: 'look', requestId, taskType: 'unknown' })).toBeNull();
   });
 
   it('creates a generic private chat task with web-search instructions and an image file part', async () => {
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({ task_id: 'chat-task-321' }), { status: 200 }));
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => String(input).endsWith('/usage.availableCredits')
+      ? new Response(JSON.stringify({ total_credits: 25 }), { status: 200 })
+      : new Response(JSON.stringify({ task_id: 'chat-task-321' }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     const env: WorkerEnv = {
       ...baseEnv,
@@ -185,14 +261,15 @@ describe('Manus Lite task flow', () => {
       method: 'POST',
       headers: { Origin: allowedOrigin, 'Content-Type': 'text/plain;charset=UTF-8' },
       body: JSON.stringify({
-        systemPrompt: 'Answer the user in Arabic.', userPrompt: 'What is in this picture?',
+        systemPrompt: 'Answer the user in Arabic.', userPrompt: 'What is in this picture?', requestId,
         taskType: 'chat', webSearch: true, analysisDepth: 'deep',
         images: [{ name: 'photo.png', mimeType: 'image/png', dataUrl: 'data:image/png;base64,aGVsbG8=' }],
       }),
     });
     const response = await createManusTask(request, env, owner);
     expect(response.status).toBe(200);
-    const upstream = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    const taskCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/v2/task.create'));
+    const upstream = JSON.parse(String(taskCall?.[1]?.body));
     expect(upstream.title).toBe('محادثة من أداة ModWeeb');
     expect(upstream.message.content).toHaveLength(2);
     expect(upstream.message.content[0].text).toContain('ابحث عن معلومات حديثة');

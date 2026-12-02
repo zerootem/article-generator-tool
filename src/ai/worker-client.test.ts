@@ -39,6 +39,29 @@ describe('Manus Worker client', () => {
     expect(String(fetchMock.mock.calls[1][0])).toContain('/api/manus/status?job_id=');
   });
 
+  it('reuses a pending requestId for the same payload after an ambiguous timeout', async () => {
+    const entries = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', {
+      getItem: (key: string) => entries.get(key) || null,
+      setItem: (key: string, value: string) => { entries.set(key, value); },
+      removeItem: (key: string) => { entries.delete(key); },
+    });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ jobId: '123e4567-e89b-42d3-a456-426614174000' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ jobId: '123e4567-e89b-42d3-a456-426614174000', duplicate: true }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ status: 'completed', text: 'تم' }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const input = { systemPrompt: 'rules', userPrompt: 'same payload', taskType: 'chat' as const };
+    const first = createWorkerAIClient('https://worker.example', { pollIntervalMs: 0, taskTimeoutMs: 0 });
+    await expect(first.generateManus(input)).rejects.toThrow(/استغرقت مهمة Manus أكثر من 15 دقيقة/);
+    const second = createWorkerAIClient('https://worker.example', { pollIntervalMs: 0, taskTimeoutMs: 2_000 });
+    await expect(second.generateManus(input)).resolves.toBe('تم');
+    const firstBody = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    const secondBody = JSON.parse(String(fetchMock.mock.calls[1][1]?.body));
+    expect(firstBody.requestId).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(secondBody.requestId).toBe(firstBody.requestId);
+  });
+
   it('turns quota/billing rejection into a clear message without exposing credentials', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ error: 'manus_quota_or_billing' }), { status: 402 }));
     vi.stubGlobal('fetch', fetchMock);

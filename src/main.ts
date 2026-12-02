@@ -16,9 +16,12 @@ import { installGenerationLog } from './ui/generation-log';
 export interface WorkerAIRequest {
   systemPrompt: string;
   userPrompt: string;
+  requestId?: string;
   model?: string;
   providerId?: string;
   jsonMode?: boolean;
+  maxTokens?: number;
+  temperature?: number;
   webSearch?: boolean;
   analysisDepth?: 'balanced' | 'deep';
   taskType?: 'article' | 'chat' | 'assistant' | 'image' | 'ai';
@@ -43,6 +46,17 @@ declare global {
       }>;
       adminStatus: () => Promise<unknown>;
       saveModel: (model: string) => Promise<void>;
+      getManusUsage: () => Promise<Record<string, unknown>>;
+      getProviderUsage: () => Promise<Record<string, unknown>>;
+      getProviderStatus: () => Promise<{ vaultConfigured: boolean; providers: Record<string, boolean> }>;
+      migrateProviderKeys: (keys: Record<string, string>) => Promise<{ saved: string[]; count: number }>;
+      removeProviderKey: (providerId: string) => Promise<void>;
+      providerModels: (providerId: string) => Promise<Array<{ id: string; name: string }>>;
+      generateProvider: (input: {
+        providerId: string; requestId?: string; operation?: 'chat' | 'responses'; systemPrompt: string; userPrompt: string; model: string;
+        jsonMode?: boolean; maxTokens?: number; temperature?: number; webSearch?: boolean; analysisDepth?: 'balanced' | 'deep';
+        images?: Array<{ dataUrl: string; name?: string; mimeType: string }>;
+      }) => Promise<{ text: string; sources: Array<{ title: string; url: string }>; usage: Record<string, unknown>; usageTracked: boolean }>;
     };
     modweebPrompts?: Record<string, unknown>;
     modweebNormalizeArticleSections?: typeof normalizeArticleSections;
@@ -63,6 +77,96 @@ window.modweebNormalizeArticleSections = normalizeArticleSections;
 window.modweebAnalyzeArticleHtml = analyzeArticleHtml;
 window.modweebAnalyzeArticleSections = analyzeArticleSections;
 
+const providerNames: Record<string, string> = {
+  openai: 'OpenAI', gemini: 'Gemini', claude: 'Claude', openrouter: 'OpenRouter', groq: 'Groq', mistral: 'Mistral', deepseek: 'DeepSeek',
+};
+const formatNumber = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? new Intl.NumberFormat('ar').format(value) : '—';
+
+function updateProviderVaultStatus(vaultConfigured: boolean, providers: Record<string, boolean> = {}): void {
+  const status = document.getElementById('aiProviderVaultStatus');
+  const button = document.getElementById('aiMigrateProviderKeysButton') as HTMLButtonElement | null;
+  const count = Object.values(providers).filter(Boolean).length;
+  if (status) status.textContent = !workerAI.configured ? 'الخادم غير مضبوط'
+    : !vaultConfigured ? 'سر التشفير غير مهيأ في Worker'
+      : `الخزنة جاهزة — ${formatNumber(count)} مفاتيح محفوظة`;
+  if (button) button.disabled = !workerAI.configured || !vaultConfigured || button.dataset.busy === 'true';
+}
+
+async function refreshUsagePanel(): Promise<void> {
+  const output = document.getElementById('aiUsageSummary');
+  const button = document.getElementById('aiUsageRefreshButton') as HTMLButtonElement | null;
+  if (!output) return;
+  if (!workerAI.configured) { output.textContent = 'الخادم الآمن غير مضبوط.'; return; }
+  if (button) button.disabled = true;
+  output.textContent = 'جارٍ جلب الرصيد الرسمي وسجل الاستهلاك…';
+  try {
+    const [manusResult, providerResult] = await Promise.allSettled([workerAI.getManusUsage(), workerAI.getProviderUsage()]);
+    const lines: string[] = [];
+    if (manusResult.status === 'fulfilled') {
+      const data = manusResult.value as any;
+      const balance = data.balance || {};
+      const app = data.appUsage || {};
+      lines.push(`Manus — الرصيد القابل للصرف رسميًا: ${formatNumber(balance.totalCredits)} نقطة.`);
+      lines.push(`تفصيل الرصيد: مجاني ${formatNumber(balance.freeCredits)} · دوري ${formatNumber(balance.periodicCredits)} · إضافي ${formatNumber(balance.addonCredits)} · فعالية ${formatNumber(balance.eventCredits)} · تحديث ${formatNumber(balance.refreshCredits)}.`);
+      lines.push(`استهلاك مهام الأداة المسجّلة: ${formatNumber(app.netConsumedCredits)} صافيًا (إجمالي ${formatNumber(app.grossConsumedCredits)}، مسترد ${formatNumber(app.refundedCredits)}). السجل ${app.historyComplete === true ? 'مكتمل ضمن المهام المسجلة' : 'قد يكون جزئيًا/محدود الصفحات'}.`);
+      lines.push('لا يؤكد التوثيق أن مهام API بملف Lite تستخدم رصيد التحديث المجاني اليومي.');
+    } else {
+      lines.push(`تعذر جلب رصيد Manus: ${manusResult.reason instanceof Error ? manusResult.reason.message : 'خطأ اتصال أو إعداد'}`);
+    }
+    if (providerResult.status === 'fulfilled') {
+      const data = providerResult.value as any;
+      const providers = data.providers && typeof data.providers === 'object' ? data.providers as Record<string, any> : {};
+      const entries = Object.entries(providers).filter(([, usage]) => usage && typeof usage === 'object' && Number(usage.requests) > 0);
+      if (entries.length) {
+        lines.push('مزودات API — طلبات / رموز خلال آخر 90 يومًا:');
+        for (const [id, usage] of entries) lines.push(`• ${providerNames[id] || id}: ${formatNumber(usage.requests)} طلب، ${formatNumber(usage.totalTokens)} رمز${Number(usage.unknownTokenCounts) ? `؛ عدّاد الرموز غير متاح لـ${formatNumber(usage.unknownTokenCounts)} طلب` : ''}.`);
+      } else lines.push('مزودات API: لا توجد طلبات مسجّلة بعد نقل المفاتيح إلى Worker.');
+      lines.push('الرصيد المتبقي والتكلفة الفعلية لمزودي API: غير متاحين من هذه الواجهة، ولا تعرض الأداة تقديرًا ماليًا.');
+      if (data.truncated === true) lines.push('تنبيه: سجل المزودات بلغ حد الصفحات؛ الأرقام قد لا تشمل كل مدة الـ90 يومًا.');
+    } else {
+      lines.push('تعذر جلب عدادات مزودي API من الخادم.');
+    }
+    lines.push(`آخر تحديث: ${new Date().toLocaleString('ar')}.`);
+    output.textContent = lines.join('\n');
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+document.getElementById('aiUsageRefreshButton')?.addEventListener('click', () => { void refreshUsagePanel(); });
+document.getElementById('aiMigrateProviderKeysButton')?.addEventListener('click', async () => {
+  const button = document.getElementById('aiMigrateProviderKeysButton') as HTMLButtonElement | null;
+  const status = document.getElementById('aiProviderVaultStatus');
+  const agentVault = (window as any).modweebAgent;
+  if (!button || !status) return;
+  if (!workerAI.configured) { status.textContent = 'الخادم الآمن غير مضبوط.'; return; }
+  if (!agentVault || typeof agentVault.getKey !== 'function') { status.textContent = 'افتح الخزنة المحلية وسجّل الدخول إليها أولاً.'; return; }
+  button.dataset.busy = 'true';
+  button.disabled = true;
+  status.textContent = 'جارٍ نقل المفاتيح المشفرة إلى Cloudflare…';
+  const keys: Record<string, string> = {};
+  try {
+    const remote = await workerAI.getProviderStatus();
+    if (!remote.vaultConfigured) throw new Error('سر التشفير غير مهيأ في Worker؛ لم تُرسل المفاتيح.');
+    for (const providerId of Object.keys(providerNames)) {
+      const value = await agentVault.getKey(providerId);
+      if (typeof value === 'string' && value.trim()) keys[providerId] = value;
+    }
+    if (!Object.keys(keys).length) throw new Error('لم تُعثر على مفاتيح محلية محفوظة؛ افتح الخزنة وتأكد من وجودها قبل النقل.');
+    const result = await workerAI.migrateProviderKeys(keys);
+    const checked = await workerAI.getProviderStatus();
+    await (window as any).modweebAI?.refreshProviderVault?.();
+    updateProviderVaultStatus(checked.vaultConfigured, checked.providers);
+    status.textContent = `تم نقل ${formatNumber(result.count)} مفاتيح. بقيت النسخة المحلية كما هي احتياطًا؛ لا تحذفها قبل اختبار النماذج من الخادم.`;
+  } catch (error) {
+    status.textContent = error instanceof Error ? error.message : 'تعذر نقل المفاتيح.';
+  } finally {
+    for (const providerId of Object.keys(keys)) keys[providerId] = '';
+    button.dataset.busy = 'false';
+    button.disabled = false;
+  }
+});
+
 document.getElementById('aiWorkerStatusButton')?.addEventListener('click', async () => {
   const status = document.getElementById('aiWorkerStatus');
   const button = document.getElementById('aiWorkerStatusButton') as HTMLButtonElement | null;
@@ -80,6 +184,8 @@ document.getElementById('aiWorkerStatusButton')?.addEventListener('click', async
       authenticated?: boolean;
       email?: string;
       providerConfigured?: boolean;
+      providerVaultConfigured?: boolean;
+      providerKeys?: Record<string, boolean>;
       modelConfigured?: boolean;
       manusConfigured?: boolean;
       manusVerification?: 'valid' | 'invalid' | 'unavailable' | 'missing';
@@ -87,6 +193,7 @@ document.getElementById('aiWorkerStatusButton')?.addEventListener('click', async
       allowedModels?: string[];
       currentModel?: string;
     };
+    updateProviderVaultStatus(result.providerVaultConfigured === true, result.providerKeys || {});
     if (modelSelect && Array.isArray(result.allowedModels)) {
       modelSelect.replaceChildren();
       for (const model of result.allowedModels) {
@@ -141,6 +248,7 @@ document.getElementById('aiWorkerStatusButton')?.addEventListener('click', async
     } else {
       status.textContent = `تم التحقق من ${result.email || 'الحساب'} — Manus Lite ${result.manusConfigured ? 'مهيأ ومحدد' : 'غير مهيأ'}؛ ${providerStatus}؛ ${apiModelStatus}.`;
     }
+    void refreshUsagePanel();
   } catch (error) {
     status.textContent = error instanceof Error ? error.message : 'تعذر التحقق من الخادم.';
   } finally {

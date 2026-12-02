@@ -281,6 +281,22 @@
           <button type="button" id="aiWorkerSaveModelButton" class="modweeb-gen-btn primary" disabled>حفظ النموذج</button>
           <span id="aiWorkerStatus" class="ai-gen-status" role="status" aria-live="polite" style="margin:0">غير مضبوط</span>
         </div>
+        <section class="ai-usage-panel" aria-labelledby="aiUsageTitle">
+          <div class="ai-usage-heading">
+            <strong id="aiUsageTitle">الرصيد والاستهلاك</strong>
+            <button type="button" id="aiUsageRefreshButton" class="modweeb-gen-btn secondary">تحديث الأرقام</button>
+          </div>
+          <div id="aiUsageSummary" class="ai-usage-summary" role="status" aria-live="polite">تحقق من الخادم لتحديث الرصيد الرسمي وسجل الاستهلاك.</div>
+          <p class="ai-gen-help">رصيد Manus مصدره واجهة Manus الرسمية. استهلاك المزودات يُعرض من عدد الطلبات والرموز التي أبلغ عنها كل مزود؛ لا تعرض الأداة حصصاً أو مبالغ غير متاحة رسمياً ولا تحسب تكلفة تقديرية. حدود Worker تقريبية وليست سقف إنفاق عالمياً؛ اضبط حدوداً وتنبيهات من لوحات فوترة Manus والمزودين.</p>
+        </section>
+        <section class="ai-usage-panel" aria-labelledby="aiProviderVaultTitle">
+          <strong id="aiProviderVaultTitle">نقل مفاتيح المزودات إلى Cloudflare</strong>
+          <p class="ai-gen-help">بعد فتح الخزنة المحلية، انقل المفاتيح المحفوظة مباشرة عبر اتصال آمن. تُشفّر المفاتيح في Worker ولا تُعاد قيمها إلى المتصفح؛ تبقى النسخة المحلية دون حذف إلى أن تتأكد من نجاح الاتصال.</p>
+          <div class="ai-gen-inline">
+            <button type="button" id="aiMigrateProviderKeysButton" class="modweeb-gen-btn secondary">نقل المفاتيح المحفوظة</button>
+            <span id="aiProviderVaultStatus" class="ai-gen-status" role="status" aria-live="polite" style="margin:0">لم يتم التحقق بعد</span>
+          </div>
+        </section>
       </details>
       <details id="aiPuterPanel" class="ai-gen-subcard" hidden>
         <summary class="ai-gen-subcard-title">نموذج Puter</summary>
