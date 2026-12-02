@@ -253,7 +253,7 @@ function renderSmartResult(text: string): void {
 
 async function callAI(systemPrompt: string, userPrompt: string, options: Record<string, unknown> = {}): Promise<string> {
   if (!w.modweebAI?.call) throw new Error('خدمة الذكاء الاصطناعي غير مهيأة.');
-  return await w.modweebAI.call({ systemPrompt, userPrompt, ...options });
+  return await w.modweebAI.call({ systemPrompt, userPrompt, taskType: 'assistant', ...options });
 }
 
 function applyEditorHtml(nextHtml: string, cursor: number): void {
@@ -816,6 +816,7 @@ async function addSmartChatAttachments(files: FileList | File[]): Promise<void> 
 
 function updateSmartChatCapabilities(): void {
   const capability = w.modweebAI?.getSmartChatCapabilities?.() || { webSearch: false, vision: false, deepReasoning: false };
+  const manusMode = w.modweebAI?.getGenerationMode?.() === 'manus';
   const search = byId('smartChatWebSearch') as HTMLInputElement | null;
   const searchRow = search?.closest('.smart-chat-search-row') as HTMLElement | null;
   const capabilityStatus = byId('smartChatCapabilityStatus');
@@ -824,7 +825,9 @@ function updateSmartChatCapabilities(): void {
     search.disabled = !capability.webSearch;
     if (!capability.webSearch) search.checked = false;
   }
-  if (capabilityStatus) capabilityStatus.textContent = capability.webSearch
+  if (capabilityStatus) capabilityStatus.textContent = manusMode
+    ? uiText('يمكن إرفاق الصور وطلب بحث الويب عبر Manus؛ تختلف إتاحة البحث والمصادر حسب المهمة. مستوى التحليل توجيه بالتعليمات وليس نمط استدلال متقدم مضمونًا.')
+    : capability.webSearch
     ? (capability.deepReasoning
       ? (capability.vision ? uiText('نموذج OpenAI المحدد يدعم البحث الموثق والاستدلال المتقدم؛ دعم الصور يختلف حسب النموذج.') : uiText('نموذج OpenAI المحدد يدعم البحث والاستدلال؛ أرفق الصور فقط إذا كان النموذج يدعم الرؤية.'))
       : uiText('يتوافق النموذج المحدد مع البحث الموثق. عمق التحليل الإضافي موجّه بالتعليمات لهذا النموذج.'))
@@ -947,12 +950,12 @@ async function smartChatSend(): Promise<void> {
       : mode === 'worker'
         ? (byId('aiWorkerModelSelect') as HTMLSelectElement | null)?.selectedOptions[0]?.textContent
         : '';
-    const provider = modeModel?.trim() || providerSelect?.selectedOptions[0]?.textContent?.trim() || 'المزود المتصل';
+    const provider = mode === 'manus' ? 'Manus Lite' : modeModel?.trim() || providerSelect?.selectedOptions[0]?.textContent?.trim() || 'المزود المتصل';
     setSmartChatRequestStatus('busy', webSearch
       ? `جارٍ إرسال الطلب إلى ${provider} مع البحث على الويب… ستظهر المصادر ولن يُطبّق أي تعديل تلقائياً.`
       : `جارٍ إرسال الطلب إلى ${provider}… لن يُطبّق أي تعديل تلقائياً.`);
     const chatResponse = typeof w.modweebAI?.callSmartChat === 'function'
-      ? await w.modweebAI.callSmartChat({ systemPrompt, userPrompt, maxTokens: 16000, jsonMode: true, webSearch, analysisDepth, images: imageAttachments.map(({ dataUrl, name, mimeType }) => ({ dataUrl, name, mimeType })) })
+      ? await w.modweebAI.callSmartChat({ systemPrompt, userPrompt, maxTokens: 16000, jsonMode: true, taskType: 'assistant', webSearch, analysisDepth, images: imageAttachments.map(({ dataUrl, name, mimeType }) => ({ dataUrl, name, mimeType })) })
       : { text: await callAI(systemPrompt, userPrompt, { maxTokens: 16000, jsonMode: true }), sources: [] };
     setSmartChatRequestStatus('busy', 'وصل الرد؛ جارٍ التحقق من صيغة الرقع ومواقعها…');
     const result = validateSmartChatResponse({ ...parseJson(chatResponse.text), sources: chatResponse.sources || [] });

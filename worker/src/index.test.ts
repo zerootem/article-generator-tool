@@ -112,8 +112,8 @@ describe('Manus Lite task flow', () => {
   });
 
   it('validates bounded non-empty prompts', () => {
-    expect(validateManusPayload({ systemPrompt: 'rules', userPrompt: 'topic' })).toEqual({
-      systemPrompt: 'rules', userPrompt: 'topic',
+    expect(validateManusPayload({ systemPrompt: 'rules', userPrompt: 'topic' })).toMatchObject({
+      systemPrompt: 'rules', userPrompt: 'topic', jsonMode: false, webSearch: false, analysisDepth: 'balanced', taskType: 'ai',
     });
     expect(validateManusPayload({ systemPrompt: ' ', userPrompt: 'topic' })).toBeNull();
     expect(validateManusPayload({ systemPrompt: 'x'.repeat(21_310), userPrompt: 'topic' })).not.toBeNull();
@@ -152,8 +152,54 @@ describe('Manus Lite task flow', () => {
     expect(new Headers(init?.headers).get('x-manus-api-key')).toBe('test-manus-secret');
     const upstreamBody = JSON.parse(String(init?.body));
     expect(upstreamBody).toMatchObject({ agent_profile: 'lite', share_visibility: 'private', interactive_mode: false });
-    expect(upstreamBody.message.content).toContain('Write a valid article JSON.');
-    expect(upstreamBody.message.content).toContain('Topic: privacy');
+    expect(upstreamBody.message.content).toHaveLength(1);
+    expect(upstreamBody.message.content[0].text).toContain('Write a valid article JSON.');
+    expect(upstreamBody.message.content[0].text).toContain('Topic: privacy');
+  });
+
+  it('validates chat options and image data without accepting mismatched or oversized images', () => {
+    const valid = validateManusPayload({
+      systemPrompt: 'chat rules', userPrompt: 'describe this image', jsonMode: false,
+      webSearch: true, analysisDepth: 'deep', taskType: 'chat',
+      images: [{ name: 'photo.png', mimeType: 'image/png', dataUrl: 'data:image/png;base64,aGVsbG8=' }],
+    });
+    expect(valid).toMatchObject({ webSearch: true, analysisDepth: 'deep', taskType: 'chat' });
+    expect(valid?.images?.[0]).toMatchObject({ name: 'photo.png', mimeType: 'image/png' });
+    expect(validateManusPayload({ systemPrompt: 'rules', userPrompt: 'look', images: [{
+      name: 'bad.png', mimeType: 'image/jpeg', dataUrl: 'data:image/png;base64,aGVsbG8=',
+    }] })).toBeNull();
+    expect(validateManusPayload({ systemPrompt: 'rules', userPrompt: 'look', taskType: 'image' })).toMatchObject({ taskType: 'image' });
+    expect(validateManusPayload({ systemPrompt: 'rules', userPrompt: 'look', taskType: 'unknown' })).toBeNull();
+  });
+
+  it('creates a generic private chat task with web-search instructions and an image file part', async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({ task_id: 'chat-task-321' }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const env: WorkerEnv = {
+      ...baseEnv,
+      MANUS_API_KEY: 'test-manus-secret',
+      AI_SETTINGS: { get: async () => null, put: async () => {} },
+      AI_RATE_LIMITER: { limit: async () => ({ success: true }) },
+    };
+    const request = new Request('https://worker.example/api/manus/create', {
+      method: 'POST',
+      headers: { Origin: allowedOrigin, 'Content-Type': 'text/plain;charset=UTF-8' },
+      body: JSON.stringify({
+        systemPrompt: 'Answer the user in Arabic.', userPrompt: 'What is in this picture?',
+        taskType: 'chat', webSearch: true, analysisDepth: 'deep',
+        images: [{ name: 'photo.png', mimeType: 'image/png', dataUrl: 'data:image/png;base64,aGVsbG8=' }],
+      }),
+    });
+    const response = await createManusTask(request, env, owner);
+    expect(response.status).toBe(200);
+    const upstream = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(upstream.title).toBe('محادثة من أداة ModWeeb');
+    expect(upstream.message.content).toHaveLength(2);
+    expect(upstream.message.content[0].text).toContain('ابحث عن معلومات حديثة');
+    expect(upstream.message.content[0].text).toContain('دون كشف سلسلة التفكير الداخلية');
+    expect(upstream.message.content[1]).toMatchObject({
+      type: 'file', file_data: 'data:image/png;base64,aGVsbG8=', filename: 'photo.png', mime_type: 'image/png',
+    });
   });
 
   it('does not create an upstream task when the account rate limit rejects the request', async () => {
@@ -203,7 +249,7 @@ describe('Manus Lite task flow', () => {
       MANUS_API_KEY: 'secret',
       AI_SETTINGS: { get: async <T = unknown>() => ({ taskId: 'upstream-task-123', email: owner }) as T, put: async () => {} },
     }, owner);
-    expect(await response.json()).toEqual({ status: 'completed', text: '{"title":"A useful article"}' });
+    expect(await response.json()).toEqual({ status: 'completed', text: '{"title":"A useful article"}', images: [] });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(String(fetchMock.mock.calls[1][0])).toContain('/v2/task.listMessages?');
   });
@@ -224,5 +270,66 @@ describe('Manus Lite task flow', () => {
     const failed = await getManusTaskStatus(new Request(url), env, owner);
     expect(await failed.json()).toEqual({ status: 'failed' });
     expect(statusFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns only supported HTTPS image attachments from a completed Manus task', async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response('{}', { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ task: { status: 'stopped', has_running_background_jobs: false } }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ messages: [{
+        type: 'assistant_message',
+        assistant_message: {
+          delivery_kind: 'result',
+          content: '',
+          attachments: [
+            { type: 'image', filename: 'cover.png', content_type: 'image/png', url: 'https://cdn.manus.example/cover.png?signature=x' },
+            { type: 'image', filename: 'unsafe.svg', content_type: 'image/svg+xml', url: 'https://cdn.manus.example/unsafe.svg' },
+            { type: 'image', filename: 'local.png', content_type: 'image/png', url: 'http://cdn.manus.example/local.png' },
+          ],
+        },
+      }] }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const response = await getManusTaskStatus(new Request('https://worker.example/api/manus/status?job_id=123e4567-e89b-42d3-a456-426614174000'), {
+      ...baseEnv,
+      MANUS_API_KEY: 'secret',
+      AI_SETTINGS: { get: async <T = unknown>() => ({ taskId: 'image-task-123', email: owner }) as T, put: async () => {} },
+    }, owner);
+    expect(await response.json()).toEqual({
+      status: 'completed', text: '',
+      images: [{ filename: 'cover.png', contentType: 'image/png', url: 'https://cdn.manus.example/cover.png?signature=x' }],
+    });
+  });
+
+  it('verifies the secret with user.me and never returns the secret to the browser', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      expect(String(input)).toBe('https://api.manus.ai/v2/user.me');
+      return new Response(JSON.stringify({ ok: true, user_id: 'manus-user-123' }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const secret = 'never-return-this-secret';
+    const response = await worker.fetch(new Request('https://worker.example/api/admin/status', {
+      headers: { Origin: allowedOrigin },
+    }), {
+      ...baseEnv,
+      MANUS_API_KEY: secret,
+      AI_SETTINGS: { get: async () => null, put: async () => {} },
+      AI_RATE_LIMITER: { limit: async () => ({ success: true }) },
+    }, { access: { aud: 'test-audience', getIdentity: async () => ({ email: owner }) } });
+    const body = await response.text();
+    expect(response.status).toBe(200);
+    expect(body).toContain('"manusConfigured":true');
+    expect(body).toContain('"manusVerification":"valid"');
+    expect(body).not.toContain(secret);
+  });
+
+  it('reports an invalid Manus secret distinctly from a transient verification failure', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 })));
+    const response = await worker.fetch(new Request('https://worker.example/api/admin/status', {
+      headers: { Origin: allowedOrigin },
+    }), {
+      ...baseEnv, MANUS_API_KEY: 'invalid-secret',
+      AI_SETTINGS: { get: async () => null, put: async () => {} },
+      AI_RATE_LIMITER: { limit: async () => ({ success: true }) },
+    }, { access: { aud: 'test-audience', getIdentity: async () => ({ email: owner }) } });
+    expect(await response.json()).toMatchObject({ manusConfigured: false, manusVerification: 'invalid' });
   });
 });

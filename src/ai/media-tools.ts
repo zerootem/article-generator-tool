@@ -83,17 +83,35 @@ export function installMediaTools(): void {
     const topic = getArticleTopic();
     const imageIdea = promptField?.value.trim() || topic;
     if (!imageIdea) { if (status) status.textContent = 'أدخل موضوع المقال أو وصفاً للصورة أولاً.'; return; }
+    const mode = w.modweebAI?.getGenerationMode?.() || 'cloud';
+    const useManus = mode === 'manus';
     const puter = w.puter;
-    if (!puter?.ai?.txt2img) { if (status) status.textContent = 'مكتبة Puter غير متاحة؛ تحقق من الاتصال ثم أعد تحميل الصفحة.'; return; }
+    if (!useManus && !puter?.ai?.txt2img) { if (status) status.textContent = 'مكتبة Puter غير متاحة؛ تحقق من الاتصال ثم أعد تحميل الصفحة.'; return; }
     const model = (byId('aiImageModel') as HTMLSelectElement | null)?.value || 'gpt-image-2.6-flare';
     const ratio = (byId('aiImageRatio') as HTMLSelectElement | null)?.value || '16:9';
     const language = (byId('aiLanguage') as HTMLSelectElement | null)?.value || 'ar';
     const prompt = `Create an original, clean editorial illustration for an article about: ${imageIdea}. Landscape ${ratio} composition. No text, no logos, no watermarks, no fake UI screenshots, no misleading symbols. Accurate, tasteful, suitable as a blog hero image.`;
     if (button) { button.disabled = true; button.textContent = 'جارٍ إنشاء الصورة…'; }
-    if (status) status.textContent = 'قد يستغرق إنشاء الصورة بعض الوقت. تتم المعالجة عبر Puter وقد يتطلب الحساب موافقة أو رصيداً.';
+    if (status) status.textContent = useManus
+      ? 'تُرسل مطالبة إنشاء الصورة إلى Manus Lite. قد لا تتوفر مرفقات الصور في كل مهمة؛ لا يتم الإدراج إلا عند استلام صورة فعلية.'
+      : 'قد يستغرق إنشاء الصورة بعض الوقت. تتم المعالجة عبر Puter وقد يتطلب الحساب موافقة أو رصيداً.';
     try {
-      const image = await puter.ai.txt2img(prompt, { model, aspect_ratio: ratio });
-      let imageUrl = typeof image === 'string' ? image : String(image?.src || image?.toString?.() || '');
+      let imageUrl = '';
+      if (useManus) {
+        const worker = w.modweebWorkerAI;
+        if (!worker?.configured || typeof worker.generateManusResult !== 'function') throw new Error('خادم Manus الآمن غير مضبوط لإنشاء الصور.');
+        const result = await worker.generateManusResult({
+          systemPrompt: 'أنشئ صورة أصلية واحدة وأرفق ملف الصورة الناتج فعلياً، لا تكتف بوصفها نصياً. استخدم صورة تحريرية مناسبة للمحتوى، دون نصوص أو شعارات أو علامات مائية. إذا لم تتمكن من إنشاء مرفق صورة فاذكر ذلك بوضوح.',
+          userPrompt: `Create one original editorial landscape image (${ratio}) for an article about: ${imageIdea}. No text, logos or watermarks. Return an actual image attachment.`,
+          taskType: 'image',
+          jsonMode: false,
+        });
+        imageUrl = result.images[0]?.url || '';
+        if (!imageUrl) throw new Error('لم تُرجع مهمة Manus مرفق صورة؛ قد لا تتوفر هذه الإمكانية لحساب Lite أو لهذه المهمة.');
+      } else {
+        const image = await puter.ai.txt2img(prompt, { model, aspect_ratio: ratio });
+        imageUrl = typeof image === 'string' ? image : String(image?.src || image?.toString?.() || '');
+      }
       if (!imageUrl || !/^(https:|data:image\/|blob:)/i.test(imageUrl)) throw new Error('لم يُرجع مزود الصور عنوان صورة صالحاً.');
       imageUrl = await makeImagePortable(imageUrl);
       const alt = language === 'ar' ? `صورة توضيحية عن ${topic || imageIdea}` : `Illustration about ${topic || imageIdea}`;
@@ -116,14 +134,29 @@ export function installMediaTools(): void {
   w.modweebGenerateImagePreview = async (description: string): Promise<string> => {
     const idea = String(description || '').trim().slice(0, 500);
     if (!idea) throw new Error('اكتب وصفاً للصورة أولاً.');
-    if (!w.puter?.ai?.txt2img) throw new Error('مكتبة Puter غير متاحة؛ تحقق من الاتصال ثم أعد تحميل الصفحة.');
-    const model = (byId('aiImageModel') as HTMLSelectElement | null)?.value || 'gpt-image-2.6-flare';
+    const useManus = w.modweebAI?.getGenerationMode?.() === 'manus';
+    if (!useManus && !w.puter?.ai?.txt2img) throw new Error('مكتبة Puter غير متاحة؛ تحقق من الاتصال ثم أعد تحميل الصفحة.');
     const ratio = (byId('aiImageRatio') as HTMLSelectElement | null)?.value || '16:9';
-    const image = await w.puter.ai.txt2img(
-      `Create an original editorial illustration for an article about: ${idea}. Landscape ${ratio} composition. No text, logos or watermarks.`,
-      { model, aspect_ratio: ratio },
-    );
-    const source = typeof image === 'string' ? image : String(image?.src || image?.toString?.() || '');
+    let source = '';
+    if (useManus) {
+      const worker = w.modweebWorkerAI;
+      if (!worker?.configured || typeof worker.generateManusResult !== 'function') throw new Error('خادم Manus الآمن غير مضبوط لإنشاء الصور.');
+      const result = await worker.generateManusResult({
+        systemPrompt: 'أنشئ صورة أصلية واحدة وأرفق ملف الصورة الناتج فعلياً، لا تكتف بوصفها نصياً. استخدم صورة تحريرية مناسبة للمحتوى، دون نصوص أو شعارات أو علامات مائية. إذا لم تتمكن من إنشاء مرفق صورة فاذكر ذلك بوضوح.',
+        userPrompt: `Create one original editorial landscape image (${ratio}) about: ${idea}. No text, logos or watermarks. Return an actual image attachment.`,
+        taskType: 'image',
+        jsonMode: false,
+      });
+      source = result.images[0]?.url || '';
+      if (!source) throw new Error('لم تُرجع مهمة Manus مرفق صورة؛ قد لا تتوفر هذه الإمكانية لحساب Lite أو لهذه المهمة.');
+    } else {
+      const model = (byId('aiImageModel') as HTMLSelectElement | null)?.value || 'gpt-image-2.6-flare';
+      const image = await w.puter.ai.txt2img(
+        `Create an original editorial illustration for an article about: ${idea}. Landscape ${ratio} composition. No text, logos or watermarks.`,
+        { model, aspect_ratio: ratio },
+      );
+      source = typeof image === 'string' ? image : String(image?.src || image?.toString?.() || '');
+    }
     if (!/^(https:|data:image\/|blob:)/i.test(source)) throw new Error('لم يُرجع مزود الصور صورة صالحة للمعاينة.');
     return await makeImagePortable(source);
   };
@@ -153,7 +186,9 @@ export function installMediaTools(): void {
     ['titleSuggestions','suggestTitle','suggestKeywords','suggestMeta','seoTipsContainer','seoKwTagsContainer','seoKwChecks','smartResultContent','improveResultBox'].forEach((id) => byId(id)?.replaceChildren());
     ['smartResultPreview','improveResultSection','smartCopyBtn','smartInsertBtn'].forEach((id) => { const target = byId(id); if (target) target.style.display = 'none'; });
     ['aiProgressBar','smartProgressBar','improveProgressBar','seoMetaProgressBar','tmplSetupProgress'].forEach((id) => { const target = byId(id); if (target) target.style.display = 'none'; });
-    if (byId('aiImageStatus')) byId('aiImageStatus')!.textContent = 'قد يتطلب Puter تسجيل الدخول؛ راجع سياسة الاستخدام والتكلفة. بعض روابط الصور المولّدة مؤقتة.';
+    if (byId('aiImageStatus')) byId('aiImageStatus')!.textContent = w.modweebAI?.getGenerationMode?.() === 'manus'
+      ? 'قد لا تتوفر مرفقات الصور في كل مهمة Manus Lite؛ وقد تنتهي صلاحية روابط الملفات المرفقة.'
+      : 'قد يتطلب Puter تسجيل الدخول؛ راجع سياسة الاستخدام والتكلفة. بعض روابط الصور المولّدة مؤقتة.';
     w._pendingTemplateId = null;
     w._smartLastHTML = '';
     w._smartLastResult = null;

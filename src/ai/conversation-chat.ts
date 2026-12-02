@@ -454,6 +454,7 @@ async function addAttachments(files: FileList | File[]): Promise<void> {
 
 function updateCapabilities(): void {
   capabilities = w.modweebAI?.getSmartChatCapabilities?.() || { webSearch: false, vision: false, deepReasoning: false };
+  const manusMode = w.modweebAI?.getGenerationMode?.() === 'manus';
   const search = byId('generalChatWebSearch') as HTMLInputElement | null;
   const searchButton = byId('generalChatSearchBtn') as HTMLButtonElement | null;
   if (search) {
@@ -475,9 +476,11 @@ function updateCapabilities(): void {
     ? t('النموذج الحالي يدعم الاستدلال المتقدم فعليًا.')
     : t('سيُوجَّه النموذج للتحليل الأعمق بالتعليمات؛ تفعيل الاستدلال الأصلي يعتمد على النموذج.');
   const searchHint = byId('generalChatSearchHint');
-  if (searchHint) searchHint.textContent = capabilities.webSearch
-    ? t('البحث الموثق متاح لهذا النموذج؛ ستظهر المصادر مع الرد عند إرجاعها.')
-    : t('البحث المدمج متاح فقط لبعض نماذج OpenAI في وضع API. يمكنك فتح بحث يدوي من أدوات الدردشة.');
+  if (searchHint) searchHint.textContent = manusMode
+    ? t('سيُطلب من Manus البحث على الويب عند تفعيل الخيار؛ قد تختلف إتاحة البحث والمصادر من مهمة إلى أخرى، فتحقق من الروابط.')
+    : capabilities.webSearch
+      ? t('البحث الموثق متاح لهذا النموذج؛ ستظهر المصادر مع الرد عند إرجاعها.')
+      : t('البحث المدمج متاح فقط لبعض نماذج OpenAI في وضع API. يمكنك فتح بحث يدوي من أدوات الدردشة.');
   renderModelStatus();
 }
 
@@ -490,6 +493,7 @@ function renderModelStatus(): void {
   let model = '';
   if (mode === 'puter') model = ai.getPuterModel?.() || 'Puter';
   else if (mode === 'worker') model = t('الخادم الآمن');
+  else if (mode === 'manus') model = 'Manus Lite';
   else {
     const provider = ai.getActiveProvider?.() || '';
     model = `${provider ? `${provider} · ` : ''}${ai.getModel?.(provider) || ''}`;
@@ -643,15 +647,33 @@ async function generateImage(): Promise<void> {
   if (!prompt) { setStatus(t('اكتب وصفًا للصورة أولاً.'), 'notice'); promptInput?.focus(); return; }
   const button = byId('generalChatGenerateImageBtn') as HTMLButtonElement | null;
   const puter = w.puter;
-  if (!puter?.ai?.txt2img) { setStatus(t('خدمة إنشاء الصور عبر Puter غير متاحة؛ تحقق من الاتصال.'), 'error'); return; }
+  const mode = w.modweebAI?.getGenerationMode?.() || 'cloud';
+  const useManus = mode === 'manus';
+  if (!useManus && !puter?.ai?.txt2img) { setStatus(t('خدمة إنشاء الصور عبر Puter غير متاحة؛ تحقق من الاتصال.'), 'error'); return; }
   isGeneratingImage = true;
   if (button) { button.disabled = true; button.textContent = t('جارٍ إنشاء الصورة…'); }
-  setStatus(t('تُرسل فكرة الصورة إلى Puter. قد يتطلب الحساب موافقة أو رصيدًا؛ إنشاء الصورة لا يرسل محتوى المقال.'), 'busy');
+  setStatus(useManus
+    ? t('تُرسل فكرة الصورة إلى Manus Lite لطلب مرفق صورة. لا تضمن هذه الواجهة توفر توليد الصور في كل مهمة.')
+    : t('تُرسل فكرة الصورة إلى Puter. قد يتطلب الحساب موافقة أو رصيدًا؛ إنشاء الصورة لا يرسل محتوى المقال.'), 'busy');
   try {
-    const model = (byId('aiImageModel') as HTMLSelectElement | null)?.value || 'gpt-image-2.6-flare';
     const ratio = (byId('aiImageRatio') as HTMLSelectElement | null)?.value || '16:9';
-    const image = await puter.ai.txt2img(`Create an original image based only on this description: ${prompt}. ${ratio} composition. No text, logos, watermarks, or fake interface screenshots.`, { model, aspect_ratio: ratio });
-    const raw = typeof image === 'string' ? image : String(image?.src || image?.toString?.() || '');
+    let raw = '';
+    if (useManus) {
+      const worker = w.modweebWorkerAI;
+      if (!worker?.configured || typeof worker.generateManusResult !== 'function') throw new Error(t('خادم Manus الآمن غير مضبوط لإنشاء الصور.'));
+      const result = await worker.generateManusResult({
+        systemPrompt: 'أنشئ صورة أصلية واحدة وأرفق ملف الصورة الناتج فعلياً، لا تكتف بوصفها نصياً. استخدم صورة تحريرية مناسبة للمحتوى، دون نصوص أو شعارات أو علامات مائية. إذا لم تتمكن من إنشاء مرفق صورة فاذكر ذلك بوضوح.',
+        userPrompt: `Create one original landscape image (${ratio}) based on this description: ${prompt}. Do not add text, logos, or watermarks. Return an actual image attachment.`,
+        taskType: 'image',
+        jsonMode: false,
+      });
+      raw = result.images[0]?.url || '';
+      if (!raw) throw new Error(t('لم تُرجع مهمة Manus مرفق صورة؛ قد لا تتوفر هذه الإمكانية لحساب Lite أو لهذه المهمة.'));
+    } else {
+      const model = (byId('aiImageModel') as HTMLSelectElement | null)?.value || 'gpt-image-2.6-flare';
+      const image = await puter.ai.txt2img(`Create an original image based only on this description: ${prompt}. ${ratio} composition. No text, logos, watermarks, or fake interface screenshots.`, { model, aspect_ratio: ratio });
+      raw = typeof image === 'string' ? image : String(image?.src || image?.toString?.() || '');
+    }
     const source = await makePortableImage(raw);
     const thread = activeThread() || createThread();
     const imageRef = makeId();
@@ -664,7 +686,9 @@ async function generateImage(): Promise<void> {
     if (thread.title === 'محادثة جديدة') thread.title = `${t('صورة')}: ${prompt.slice(0, 30)}`;
     persistStore();
     renderAll();
-    setStatus(t('اكتملت الصورة. لم يُرسل أي سياق أو محتوى مقال.'), 'success');
+    setStatus(useManus
+      ? t('أُرفقت صورة من مهمة Manus. قد تنتهي صلاحية رابطها؛ نزّلها أو أعد إنشاءها عند الحاجة. لم يُرسل محتوى المقال.')
+      : t('اكتملت الصورة. لم يُرسل أي سياق أو محتوى مقال.'), 'success');
     if (promptInput) promptInput.value = '';
     closeGeneralChatPanels();
   } catch (error) {

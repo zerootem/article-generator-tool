@@ -1,0 +1,91 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createWorkerAIClient } from './worker-client';
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('Manus Worker client', () => {
+  it('sends general-chat options and image parts, then returns the asynchronous result', async () => {
+    const responses = [
+      new Response(JSON.stringify({ jobId: '123e4567-e89b-42d3-a456-426614174000' }), { status: 200 }),
+      new Response(JSON.stringify({ status: 'completed', text: 'وصف الصورة' }), { status: 200 }),
+    ];
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => responses.shift()!);
+    vi.stubGlobal('fetch', fetchMock);
+    const client = createWorkerAIClient('https://worker.example/', { pollIntervalMs: 0, taskTimeoutMs: 2_000 });
+
+    const result = await client.generateManus({
+      systemPrompt: 'إجب بالعربية.',
+      userPrompt: 'صف الصورة المرفقة',
+      jsonMode: false,
+      webSearch: true,
+      analysisDepth: 'deep',
+      taskType: 'chat',
+      images: [{ name: 'photo.webp', mimeType: 'image/webp', dataUrl: 'data:image/webp;base64,aGVsbG8=' }],
+    });
+
+    expect(result).toBe('وصف الصورة');
+    const [url, init] = fetchMock.mock.calls[0];
+    if (!init) throw new Error('Expected request options for the Manus create call');
+    expect(String(url)).toBe('https://worker.example/api/manus/create');
+    expect(new Headers(init.headers).get('Content-Type')).toContain('text/plain');
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      systemPrompt: 'إجب بالعربية.',
+      userPrompt: 'صف الصورة المرفقة',
+      webSearch: true,
+      analysisDepth: 'deep',
+      taskType: 'chat',
+      images: [{ name: 'photo.webp', mimeType: 'image/webp', dataUrl: 'data:image/webp;base64,aGVsbG8=' }],
+    });
+    expect(String(fetchMock.mock.calls[1][0])).toContain('/api/manus/status?job_id=');
+  });
+
+  it('turns quota/billing rejection into a clear message without exposing credentials', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ error: 'manus_quota_or_billing' }), { status: 402 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const client = createWorkerAIClient('https://worker.example');
+
+    await expect(client.generateManus({ systemPrompt: 'rules', userPrompt: 'topic' }))
+      .rejects.toThrow(/لا يمكن تأكيد احتساب هذه الطلبات ضمن أي حصة مجانية/);
+    expect(JSON.stringify(fetchMock.mock.calls)).not.toContain('MANUS_API_KEY');
+  });
+
+  it('marks Manus enabled only after the authenticated status reports verified credentials', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      authenticated: true,
+      email: 'owner@example.com',
+      manusConfigured: true,
+      manusVerification: 'valid',
+      providerConfigured: false,
+      modelConfigured: true,
+      settingsReady: true,
+      allowedModels: ['gpt-4.1-mini'],
+      currentModel: 'gpt-4.1-mini',
+    }), { status: 200 })));
+    const client = createWorkerAIClient('https://worker.example');
+    const status = await client.adminStatus();
+
+    expect(status.manusConfigured).toBe(true);
+    expect(status.manusVerification).toBe('valid');
+    expect(client.manusConfigured).toBe(true);
+  });
+
+  it('returns an attached HTTPS image from a Manus image task', async () => {
+    const responses = [
+      new Response(JSON.stringify({ jobId: '123e4567-e89b-42d3-a456-426614174000' }), { status: 200 }),
+      new Response(JSON.stringify({ status: 'completed', text: '', images: [{
+        filename: 'cover.webp', contentType: 'image/webp', url: 'https://cdn.manus.example/cover.webp?signature=x',
+      }] }), { status: 200 }),
+    ];
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => responses.shift()!);
+    vi.stubGlobal('fetch', fetchMock);
+    const client = createWorkerAIClient('https://worker.example', { pollIntervalMs: 0, taskTimeoutMs: 2_000 });
+    const result = await client.generateManusResult({
+      systemPrompt: 'Create an image file.', userPrompt: 'An editorial cover image', taskType: 'image',
+    });
+    expect(result.text).toBe('');
+    expect(result.images).toEqual([{
+      filename: 'cover.webp', contentType: 'image/webp', url: 'https://cdn.manus.example/cover.webp?signature=x',
+    }]);
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({ taskType: 'image' });
+  });
+});

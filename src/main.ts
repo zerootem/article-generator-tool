@@ -19,6 +19,10 @@ export interface WorkerAIRequest {
   model?: string;
   providerId?: string;
   jsonMode?: boolean;
+  webSearch?: boolean;
+  analysisDepth?: 'balanced' | 'deep';
+  taskType?: 'article' | 'chat' | 'assistant' | 'image' | 'ai';
+  images?: Array<{ dataUrl: string; name: string; mimeType: string }>;
   onProgress?: (message: string) => void;
 }
 
@@ -33,6 +37,10 @@ declare global {
       manusConfigured: boolean | null;
       generate: (request: WorkerAIRequest) => Promise<string>;
       generateManus: (request: WorkerAIRequest) => Promise<string>;
+      generateManusResult: (request: WorkerAIRequest) => Promise<{
+        text: string;
+        images: Array<{ filename: string; contentType: 'image/png' | 'image/jpeg' | 'image/webp'; url: string }>;
+      }>;
       adminStatus: () => Promise<unknown>;
       saveModel: (model: string) => Promise<void>;
     };
@@ -74,6 +82,7 @@ document.getElementById('aiWorkerStatusButton')?.addEventListener('click', async
       providerConfigured?: boolean;
       modelConfigured?: boolean;
       manusConfigured?: boolean;
+      manusVerification?: 'valid' | 'invalid' | 'unavailable' | 'missing';
       settingsReady?: boolean;
       allowedModels?: string[];
       currentModel?: string;
@@ -95,12 +104,20 @@ document.getElementById('aiWorkerStatusButton')?.addEventListener('click', async
       manusOption.disabled = result.manusConfigured !== true;
       manusOption.textContent = result.manusConfigured
         ? 'Manus Lite — يتطلب اتصالاً بالإنترنت'
-        : 'Manus Lite — أضف MANUS_API_KEY إلى Worker';
+        : result.manusVerification === 'invalid'
+          ? 'Manus Lite — المفتاح مرفوض'
+          : result.manusVerification === 'unavailable'
+            ? 'Manus Lite — تعذّر التحقق'
+            : 'Manus Lite — غير مهيأ في Worker';
     }
     const selectedMode = document.getElementById('aiGenerationMode') as HTMLSelectElement | null;
     if (result.manusConfigured !== true && selectedMode?.value === 'manus') {
       (window as any).modweebAI?.setGenerationMode('worker');
-      status.textContent = 'الخادم متاح، لكن Manus غير مهيأ؛ أضف MANUS_API_KEY كسرّ في Cloudflare Worker.';
+      status.textContent = result.manusVerification === 'invalid'
+        ? 'رفض Manus المفتاح المحفوظ في Cloudflare Worker. تحقق من صلاحية السر دون مشاركته في المحادثة.'
+        : result.manusVerification === 'unavailable'
+          ? 'تعذر التحقق من Manus الآن؛ تأكد من الاتصال وحالة الخدمة ثم أعد التحقق.'
+          : 'الخادم متاح، لكن Manus غير مهيأ؛ تحقق من إضافة MANUS_API_KEY كسرّ ومن ربط KV ومحدد المعدل.';
       return;
     }
     const modeLabels: Record<string, string> = {
@@ -120,7 +137,7 @@ document.getElementById('aiWorkerStatusButton')?.addEventListener('click', async
     if (!result.authenticated) {
       status.textContent = 'لم يؤكد الخادم صلاحية الحساب.';
     } else if (result.manusConfigured && activeMode !== 'manus') {
-      status.textContent = `تم التحقق من ${result.email || 'الحساب'} — Manus Lite مهيأ لكنه غير مختار. الوضع الحالي: ${modeName}. اختر Manus Lite في «طريقة التوليد» لتوليد المقال. ${providerStatus}؛ ${apiModelStatus}.`;
+      status.textContent = `تم التحقق من ${result.email || 'الحساب'} — Manus Lite مهيأ لكنه غير مختار. الوضع الحالي: ${modeName}. اختر Manus Lite في «طريقة التوليد» لتوجيه المقال والمساعد والدردشات وطلبات الذكاء الاصطناعي إليه. ${providerStatus}؛ ${apiModelStatus}.`;
     } else {
       status.textContent = `تم التحقق من ${result.email || 'الحساب'} — Manus Lite ${result.manusConfigured ? 'مهيأ ومحدد' : 'غير مهيأ'}؛ ${providerStatus}؛ ${apiModelStatus}.`;
     }

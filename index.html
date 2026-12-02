@@ -271,8 +271,8 @@
       </details>
       <details id="aiWorkerPanel" class="ai-gen-subcard" hidden>
         <summary class="ai-gen-subcard-title">الخادم الآمن</summary>
-        <p class="ai-gen-help">يرسل الطلب إلى Cloudflare Worker المحمي؛ لا يرسل مفتاح المزود أو Manus إلى المتصفح. Manus Lite مخصص لتوليد المقال وإعادة محاولة التوليد فقط، ويتطلب ضبط VITE_WORKER_URL وCloudflare Access وإضافة MANUS_API_KEY كسرّ في Cloudflare Worker.</p>
-        <p class="ai-gen-help">ملاحظة الحصة: توثيق API يؤكد اختيار ملف Lite، لكنه لا يؤكد أن المهام المنشأة عبر API تُحتسب ضمن الأرصدة اليومية لتطبيق Manus؛ راجع صفحة الاستخدام في حسابك قبل الاعتماد على ذلك.</p>
+        <p class="ai-gen-help">عند اختيار Manus Lite تُوجَّه إليه طلبات توليد المقال والمخطط والتحرير ومساعد المقال والدردشة العامة وسائر استدعاءات النص عبر Cloudflare Worker. يبقى المفتاح سرًا في Worker ولا يصل إلى المتصفح. يلزم ضبط VITE_WORKER_URL وCloudflare Access وربط KV ومحدد المعدل وإضافة MANUS_API_KEY كسرّ.</p>
+        <p class="ai-gen-help">يمكن إرفاق صور بالدردشة وطلب البحث على الويب من Manus؛ يعتمد تنفيذ البحث وإظهار المصادر على إمكانات المهمة. ويمكن طلب إنشاء صورة؛ لا تُدرج إلا إذا أعادت المهمة مرفق صورة فعليًا، وقد يكون رابطه مؤقتًا. خيار التحليل العميق يوجّه التعليمات فقط، لأن ملف Lite لا يثبت وحده استخدام نمط استدلال متقدم. ملاحظة الحصة: توثيق API يؤكد اختيار ملف Lite، لكنه لا يؤكد أن مهام API تُخصم من الرصيد اليومي المجاني لتطبيق Manus؛ راجع سجل الاستخدام والفوترة في حسابك قبل الاعتماد عليه.</p>
         <label id="aiWorkerModelLabel" for="aiWorkerModelSelect" class="ai-gen-help">نموذج مسار API العام فقط</label>
         <select id="aiWorkerModelSelect" class="ai-gen-select" disabled><option value="">تحقق من إعداد الخادم أولاً</option></select>
         <p id="aiManusModelNote" class="ai-gen-help" style="display:none">Manus Lite لا يستخدم نموذج مسار API العام؛ بل يعمل بملف Lite مستقل.</p>

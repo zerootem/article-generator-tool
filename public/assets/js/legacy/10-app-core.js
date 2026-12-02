@@ -1521,6 +1521,7 @@ async function aiCallForArticle(request){
         if (!worker || !worker.configured) throw new Error('manus_not_configured');
         return await worker.generateManus({
             ...request,
+            taskType: 'article',
             onProgress(message){
                 const progressText = document.getElementById('aiProgressText');
                 if (progressText) progressText.textContent = message;

@@ -2884,8 +2884,13 @@ function getSmartChatModelCapabilities(model){
   };
 }
 
-function getSmartChatCapabilities(){
-  const openAICloud = getGenerationMode() === 'cloud' && getActiveProvider() === 'openai';
+  function getSmartChatCapabilities(){
+    if (getGenerationMode() === 'manus') {
+      // Images can be attached as file_data; web search is requested from the agent,
+      // while deep reasoning remains prompt-guided (Lite is not a Max reasoning profile).
+      return { webSearch: true, vision: true, deepReasoning: false };
+    }
+    const openAICloud = getGenerationMode() === 'cloud' && getActiveProvider() === 'openai';
   const model = openAICloud ? getModel('openai') : '';
   const capabilities = getSmartChatModelCapabilities(model);
   return {
@@ -2961,6 +2966,9 @@ async function callOpenAIResponses(opts){
 }
 
 async function callSmartChat(opts){
+  if (!opts.providerId && getGenerationMode() === 'manus') {
+    return { text: await callAI({ ...opts, taskType: opts.taskType || 'chat' }), sources: [] };
+  }
   const caps = getSmartChatCapabilities();
   if (opts.webSearch && !caps.webSearch) throw new Error('اختر نموذج OpenAI متوافقاً مع البحث الموثق في وضع API؛ ويمكنك استخدام البحث اليدوي.');
   if (Array.isArray(opts.images) && opts.images.length && !caps.vision) throw new Error('اختر نموذج OpenAI يدعم إدخال الصور في وضع API، أو أزل الصور المرفقة.');
@@ -2974,7 +2982,10 @@ async function callAI(opts){
     return await window.modweebWorkerAI.generate(opts);
   }
   if (!opts.providerId && getGenerationMode() === 'puter') return await callPuterAI(opts);
-  if (!opts.providerId && getGenerationMode() === 'manus') throw new Error('Manus Lite متاح لتوليد المقال وإعادة محاولته فقط؛ اختر مزود API أو Puter للوظائف الأخرى.');
+  if (!opts.providerId && getGenerationMode() === 'manus') {
+    if (!window.modweebWorkerAI || !window.modweebWorkerAI.configured) throw new Error('خادم Manus الآمن غير مضبوط بعد.');
+    return await window.modweebWorkerAI.generateManus({ ...opts, taskType: opts.taskType || 'ai' });
+  }
   const providerId = opts.providerId || getActiveProvider();
   const apiKey     = await getApiKey(providerId);
 
