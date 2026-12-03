@@ -72,6 +72,16 @@ describe('Manus Worker client', () => {
     expect(JSON.stringify(fetchMock.mock.calls)).not.toContain('MANUS_API_KEY');
   });
 
+  it('shows a specific local-size-limit message when the Worker rejects an overlong Manus prompt', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ error: 'manus_prompt_too_long' }), { status: 413 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const client = createWorkerAIClient('https://worker.example');
+
+    await expect(client.generateManus({ systemPrompt: 'rules', userPrompt: 'topic' }))
+      .rejects.toThrow(/لم تُرسل المهمة إلى Manus/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('marks Manus enabled only after the authenticated status reports verified credentials', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
       authenticated: true,

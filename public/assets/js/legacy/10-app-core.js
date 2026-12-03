@@ -1540,11 +1540,11 @@ async function aiGenerateArticle(){
     const topic  = (document.getElementById('aiTopic')||{}).value || '';
     const effectiveTopic = topic.trim() || mainKw.trim();
     if (!effectiveTopic) { modweebShowStatus('أدخل الكلمة الرئيسية أو موضوع المقال أولاً'); return; }
-    if (!window.modweebPrompts || typeof window.modweebPrompts.article !== 'function' || !window.modweebAI) {
+    const generationMode = window.modweebAI?.getGenerationMode?.() || '';
+    if (!window.modweebPrompts || typeof window.modweebPrompts.article !== 'function' || (generationMode === 'manus' && typeof window.modweebPrompts.articleManus !== 'function') || !window.modweebAI) {
         modweebShowStatus('تعذّر تهيئة وحدة الذكاء الاصطناعي؛ أعد تحميل الأداة', 4000);
         return;
     }
-    const generationMode = window.modweebAI.getGenerationMode();
     const noKeyMode = generationMode === 'puter' || generationMode === 'worker' || generationMode === 'manus';
     const activeProvider = window.modweebAI.getActiveProvider();
     if (!noKeyMode && window.modweebAgent && !window.modweebAgent.hasKey(activeProvider)) {
@@ -1624,7 +1624,8 @@ async function aiGenerateArticle(){
         language: (document.getElementById('aiLanguage')||{}).value || 'ar'
     };
 
-    const { systemPrompt, userPrompt } = window.modweebPrompts.article(params);
+    const promptBuilder = generationMode === 'manus' ? window.modweebPrompts.articleManus : window.modweebPrompts.article;
+    const { systemPrompt, userPrompt } = promptBuilder(params);
         /* محاولة المزود المختار أولاً */
         window.modweebGenLog?.stage(1, 'تم إرسال الطلب إلى النموذج المختار');
         const raw = await aiCallForArticle({

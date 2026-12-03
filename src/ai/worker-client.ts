@@ -100,7 +100,8 @@ export function createWorkerAIClient(workerUrl: string, options: WorkerClientOpt
         manus_auth_failed: 'رفض Manus مفتاح API. تحقق من صلاحية السر المحفوظ في Cloudflare Worker؛ لم يُكشف المفتاح للمتصفح.',
         manus_rate_limited: 'رفض Manus الطلب مؤقتاً بسبب حد الاستخدام أو الطلبات. انتظر ثم تحقق من سجل الاستخدام في حساب Manus.',
         manus_quota_or_billing: 'رفض Manus الطلب بسبب حالة الحصة أو الفوترة. راجع صفحة الاستخدام والفوترة في Manus؛ لا يمكن تأكيد احتساب هذه الطلبات ضمن أي حصة مجانية.',
-        manus_request_rejected: 'رفض Manus الطلب. قد يتجاوز حدّ النص التقريبي البالغ 5,000 رمز أو يحتوي مرفقاً/صيغة غير مدعومة؛ قلّل السياق وأعد المحاولة.',
+        manus_prompt_too_long: 'تعليمات الطلب أطول من الحد الآمن لـManus. اختصر التعليمات الإضافية أو أزل السياق الزائد ثم أعد المحاولة؛ لم تُرسل المهمة إلى Manus.',
+        manus_request_rejected: 'رفض Manus صيغة الطلب، ولم تُنشأ المهمة. اختصر السياق أو أزل المرفق غير المدعوم ثم أعد المحاولة.',
         manus_payload_too_large: 'حجم المرفقات أكبر من الحد الآمن لهذا الطلب. قلّل عدد الصور أو حجمها ثم أعد المحاولة.',
         manus_upstream_error: 'تعذر إنشاء مهمة Manus حالياً؛ تحقق من حالة الخدمة ثم أعد المحاولة.',
         manus_service_unavailable: 'تعذر الاتصال بخدمة Manus حالياً.',
@@ -169,7 +170,7 @@ export function createWorkerAIClient(workerUrl: string, options: WorkerClientOpt
       }) as { jobId?: unknown };
     } catch (error) {
       const code = (error as Error & { code?: string })?.code;
-      if (['manus_no_available_credits', 'manus_balance_unverified', 'manus_request_rejected', 'manus_quota_or_billing', 'manus_rate_limited', 'manus_auth_failed', 'manus_idempotency_unavailable', 'manus_not_configured', 'service_not_configured', 'invalid_request'].includes(String(code))) {
+      if (['manus_no_available_credits', 'manus_balance_unverified', 'manus_prompt_too_long', 'manus_request_rejected', 'manus_quota_or_billing', 'manus_rate_limited', 'manus_auth_failed', 'manus_idempotency_unavailable', 'manus_not_configured', 'service_not_configured', 'invalid_request'].includes(String(code))) {
         clearManusPending(storageKey);
       }
       throw error;

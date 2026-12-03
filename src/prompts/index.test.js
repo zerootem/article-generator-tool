@@ -10,11 +10,23 @@ beforeAll(async () => {
 describe('article prompt guidance', () => {
   it('preserves the existing public prompt API and return shape', () => {
     expect(Object.keys(prompts)).toEqual([
-      'article', 'articleOutline', 'suggestTitles', 'keywords', 'improveText', 'seoMeta', 'smartAssistant', 'smartArticleEdit'
+      'article', 'articleManus', 'articleOutline', 'suggestTitles', 'keywords', 'improveText', 'seoMeta', 'smartAssistant', 'smartArticleEdit'
     ]);
     const result = prompts.article({ topic: 'موضوع تجريبي' });
     expect(Object.keys(result)).toEqual(['systemPrompt', 'userPrompt']);
     expect(result.userPrompt).toContain('موضوع تجريبي');
+  });
+
+  it('keeps the Manus article prompt compact while preserving the mandatory structure and safety rules', () => {
+    const compact = prompts.articleManus({ topic: 'بلوجر', mainKeyword: 'بلوجر' });
+    expect(compact.systemPrompt.length + compact.userPrompt.length).toBeLessThan(4_000);
+    for (const requirement of [
+      'فقرتان فقط للمقدمة', 'اقتباس blockquote بنمط s2', 'accordion من نوع ac أو ac alt',
+      'steps مرقمة', 'heading h2 للأسئلة الشائعة', 'heading h2 بعنوان «خاتمة»',
+      '<code>', '<mark>', 'لا تخترع URLs', "<p class='pRef'>", 'htmlReady'
+    ]) expect(compact.systemPrompt).toContain(requirement);
+    expect(compact.userPrompt).toContain('بلوجر');
+    expect(prompts.article({ topic: 'بلوجر' }).systemPrompt.length).toBeGreaterThan(15_000);
   });
 
   it('builds a structured outline prompt with the selected article context and no invented links', () => {

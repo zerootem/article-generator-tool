@@ -123,6 +123,56 @@ describe('Manus Lite task flow', () => {
     expect(validateManusPayload({ systemPrompt: 'x'.repeat(20_000), userPrompt: 'y'.repeat(6_001), requestId })).toBeNull();
   });
 
+  it('rejects an estimated overlong Manus prompt before rate limiting, KV writes, or upstream calls', async () => {
+    const fetchMock = vi.fn();
+    const put = vi.fn(async () => {});
+    const rateLimit = vi.fn(async () => ({ success: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    const request = new Request('https://worker.example/api/manus/create', {
+      method: 'POST',
+      headers: { Origin: allowedOrigin, 'Content-Type': 'text/plain;charset=UTF-8' },
+      body: JSON.stringify({ systemPrompt: 'rules', userPrompt: 'م'.repeat(5_000), requestId }),
+    });
+    const response = await createManusTask(request, {
+      ...baseEnv,
+      MANUS_API_KEY: 'test-manus-secret',
+      AI_SETTINGS: { get: async () => null, put },
+      AI_RATE_LIMITER: { limit: rateLimit },
+    }, owner);
+
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ error: 'manus_prompt_too_long' });
+    expect(rateLimit).not.toHaveBeenCalled();
+    expect(put).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('accepts the compact article prompt with Worker instructions and creates the Lite task', async () => {
+    vi.stubGlobal('window', {});
+    // @ts-expect-error This legacy browser-global prompt module has no TypeScript declaration.
+    await import('../../src/prompts/index.js');
+    const prompt = (globalThis as typeof globalThis & { window: { modweebPrompts?: { articleManus?: (params: Record<string, unknown>) => { systemPrompt: string; userPrompt: string } } } })
+      .window.modweebPrompts!.articleManus!({ topic: 'بلوجر', mainKeyword: 'بلوجر' });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => String(input).endsWith('/usage.availableCredits')
+      ? new Response(JSON.stringify({ total_credits: 25 }), { status: 200 })
+      : new Response(JSON.stringify({ task_id: 'compact-article-task' }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const request = new Request('https://worker.example/api/manus/create', {
+      method: 'POST',
+      headers: { Origin: allowedOrigin, 'Content-Type': 'text/plain;charset=UTF-8' },
+      body: JSON.stringify({ ...prompt, requestId, taskType: 'article', jsonMode: true }),
+    });
+    const response = await createManusTask(request, {
+      ...baseEnv,
+      MANUS_API_KEY: 'test-manus-secret',
+      AI_SETTINGS: { get: async () => null, put: async () => {} },
+      AI_RATE_LIMITER: { limit: async () => ({ success: true }) },
+    }, owner);
+
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledWith('https://api.manus.ai/v2/task.create', expect.anything());
+  });
+
   it('creates a private Lite task and stores its upstream ID only in owner-bound KV', async () => {
     const values = new Map<string, string>();
     const put = vi.fn(async (key: string, value: string, options?: { expirationTtl?: number }) => {
