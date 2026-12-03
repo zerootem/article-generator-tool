@@ -742,6 +742,22 @@ function syncFullscreenButton(): void {
   button.setAttribute('title', label);
 }
 
+function openModelSettingsFromChat(): void {
+  closeGeneralChatPanels();
+  if (typeof w.openAgent === 'function') w.openAgent();
+  else {
+    w.openAIPopup?.();
+    w.setAIPopupTab?.('settings');
+  }
+  window.setTimeout(() => {
+    const keys = byId('aiCloudKeysAccordion') as HTMLDetailsElement | null;
+    if (!keys) return;
+    keys.hidden = false;
+    keys.open = true;
+    keys.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, 120);
+}
+
 function installEvents(): void {
   byId('generalChatNewBtn')?.addEventListener('click', () => createThread());
   byId('generalChatHistoryToggle')?.addEventListener('click', () => togglePanel('generalChatHistoryMenu'));
@@ -757,7 +773,8 @@ function installEvents(): void {
   byId('generalChatToolsBtn')?.addEventListener('click', () => togglePanel('generalChatToolsPanel'));
   byId('generalChatSettingsClose')?.addEventListener('click', closeGeneralChatPanels);
   byId('generalChatToolsClose')?.addEventListener('click', closeGeneralChatPanels);
-  byId('generalChatModelSettingsBtn')?.addEventListener('click', () => { closeGeneralChatPanels(); w.openAIPopup?.(); });
+  byId('generalChatModelSettingsBtn')?.addEventListener('click', openModelSettingsFromChat);
+  byId('generalChatKeysShortcut')?.addEventListener('click', openModelSettingsFromChat);
   byId('generalChatSearchBtn')?.addEventListener('click', () => { closeGeneralChatPanels(); openManualSearch(); });
   byId('generalChatOpenManualSearchBtn')?.addEventListener('click', () => { closeGeneralChatPanels(); openManualSearch(); });
   byId('generalChatSendBtn')?.addEventListener('click', () => void sendMessage());

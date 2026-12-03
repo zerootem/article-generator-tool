@@ -2524,17 +2524,31 @@ hintR.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12h13"/><path d="m13 7 5
     const workerModelSelect = document.getElementById('aiWorkerModelSelect');
     const workerModelSave = document.getElementById('aiWorkerSaveModelButton');
     const manusModelNote = document.getElementById('aiManusModelNote');
+    const modeHelp = document.getElementById('aiGenerationModeHelp');
+    const workerRouteHelp = document.getElementById('aiWorkerRouteHelp');
+    const manusHelp = document.getElementById('aiManusHelp');
+    const providerModelField = document.querySelector('#aiagentProvider .aiagent-model-field');
     if (workerOption) {
       workerOption.disabled = !(window.modweebWorkerAI && window.modweebWorkerAI.configured);
-      workerOption.textContent = workerOption.disabled ? 'خادم محمي — غير مضبوط' : 'خادم محمي — مفاتيح محفوظة في Cloudflare';
+      workerOption.textContent = workerOption.disabled ? 'API عام عبر Worker — غير مضبوط' : 'API عام عبر Worker — جاهز';
     }
     if (manusOption) {
       const client = window.modweebWorkerAI;
       manusOption.disabled = !(client && client.configured) || client.manusConfigured === false;
       manusOption.textContent = client?.manusConfigured === true
-        ? 'Manus Lite — يتطلب اتصالاً بالإنترنت'
-        : 'Manus Lite — تحقق من إعداد MANUS_API_KEY';
+        ? 'Manus Lite عبر Worker — جاهز'
+        : 'Manus Lite عبر Worker — غير مهيأ';
     }
+    if (modeHelp) modeHelp.textContent = mode === 'manus'
+      ? 'Manus Lite مسار مستقل يستخدم إعداد Manus في Worker؛ لا يحتاج مفتاح مزوّد API داخل المتصفح، ولا يُستخدم النموذج العام لهذا المسار.'
+      : mode === 'worker'
+        ? 'مسار API عام عبر Worker يستخدم المزوّد والمفتاح والنموذج المضبوطين للخادم؛ وهو مختلف عن Manus Lite.'
+        : mode === 'puter'
+          ? 'Puter خدمة مستقلة تُرسل إليها المطالبات عبر الإنترنت؛ قد يتطلب تسجيل الدخول، وتخضع الحصة أو الرسوم لحسابك.'
+          : 'المزوّد المباشر يستخدم مفتاحًا محليًا مشفرًا أو مفتاحًا محفوظًا في خزنة Cloudflare، ومعرّف النموذج الذي تضبطه لكل مزوّد.';
+    if (workerRouteHelp) workerRouteHelp.hidden = mode !== 'worker';
+    if (manusHelp) manusHelp.hidden = mode !== 'manus';
+    if (providerModelField) providerModelField.hidden = mode !== 'cloud';
     if (selector && selector.value !== mode) selector.value = mode;
     if (puterModel && puterModel.value !== getPuterModel()) puterModel.value = getPuterModel();
     if (puterPanel) puterPanel.style.display = mode === 'puter' ? 'block' : 'none';
@@ -2686,12 +2700,23 @@ hintR.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12h13"/><path d="m13 7 5
   }
 
   /* استرجاع اسم النموذج المخصص (إن وُجد) */
+  const MODEL_ID_PATTERN = /^[a-zA-Z0-9._:/-]{1,160}$/;
   function getModel(providerId){
-    return localStorage.getItem('modweebModel_' + providerId) || MODEL_DEFAULTS[providerId];
+    const defaultModel = MODEL_DEFAULTS[providerId];
+    if (!defaultModel) return '';
+    const saved = localStorage.getItem('modweebModel_' + providerId) || '';
+    return saved && MODEL_ID_PATTERN.test(saved) ? saved : defaultModel;
   }
   function setModel(providerId, model){
-    if (model) localStorage.setItem('modweebModel_' + providerId, model);
-    else localStorage.removeItem('modweebModel_' + providerId);
+    if (!MODEL_DEFAULTS[providerId]) throw new Error('مزود النموذج غير معروف.');
+    const id = String(model || '').trim();
+    if (!id) {
+      localStorage.removeItem('modweebModel_' + providerId);
+      return MODEL_DEFAULTS[providerId];
+    }
+    if (!MODEL_ID_PATTERN.test(id)) throw new Error('معرّف النموذج غير صالح؛ استخدم الحروف والأرقام و . _ : / - فقط (160 حرفًا كحد أقصى).');
+    localStorage.setItem('modweebModel_' + providerId, id);
+    return id;
   }
 
   /* بناء الطلب حسب المزود */
@@ -3202,6 +3227,7 @@ function escapeRawControlChars(text){
     setModel,
     modelDefaults: MODEL_DEFAULTS,
     listProviders: () => Object.keys(MODEL_DEFAULTS),
+    getProviderVaultStatus: () => ({ vaultConfigured: workerProviderCache.vaultConfigured, providers: { ...workerProviderCache.providers } }),
     refreshProviderVault: async () => {
       workerProviderCache.at = 0;
       try {
@@ -3533,26 +3559,39 @@ async function decryptText(payload) {
   }
 
   // ============ بناء التبويبات ============
+  function hasCloudflareProviderKey(providerId){
+    try {
+      const vault = window.modweebAI?.getProviderVaultStatus?.();
+      return vault?.vaultConfigured === true && vault.providers?.[providerId] === true;
+    } catch(e){ return false; }
+  }
   function renderTabs(){
     const wrap = document.getElementById('aiagentTabs');
     if (!wrap) return;
     wrap.innerHTML = '';
     Object.keys(PROVIDERS).forEach(id => {
       const p = PROVIDERS[id];
+      const localKey = !!state.keys[id];
+      const cloudflareKey = hasCloudflareProviderKey(id);
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'aiagent-tab' + (id === currentProvider ? ' active' : '') + (state.keys[id] ? ' has-key' : '');
+      btn.className = 'aiagent-tab' + (id === currentProvider ? ' active' : '') + (localKey || cloudflareKey ? ' has-key' : '');
       btn.setAttribute('aria-pressed', String(id === currentProvider));
-      btn.setAttribute('aria-label', p.name + (state.keys[id] ? ' — مفتاح محفوظ ومشفّر' : ' — لا يوجد مفتاح محفوظ'));
-      btn.title = state.keys[id] ? 'مفتاح محفوظ ومشفّر على هذا المتصفح' : 'لا يوجد مفتاح محفوظ لهذا المزود';
+      btn.setAttribute('aria-label', p.name + (localKey || cloudflareKey ? ' — مفتاح محفوظ' : ' — لا يوجد مفتاح محفوظ'));
+      btn.title = localKey && cloudflareKey ? 'مفتاح محلي مشفّر ومفتاح محفوظ في خزنة Cloudflare'
+        : localKey ? 'مفتاح محفوظ ومشفّر على هذا المتصفح'
+          : cloudflareKey ? 'مفتاح محفوظ في خزنة Cloudflare'
+            : 'لا يوجد مفتاح محفوظ لهذا المزوّد';
       const dot = document.createElement('span'); dot.className = 'dot'; dot.setAttribute('aria-hidden', 'true');
       const name = document.createElement('span'); name.textContent = p.name;
       const status = document.createElement('small'); status.className = 'aiagent-tab-state';
-      status.textContent = state.keys[id] ? 'محفوظ' : 'غير محفوظ';
+      status.textContent = localKey ? 'محلي' : cloudflareKey ? 'Cloudflare' : 'غير محفوظ';
       btn.append(dot, name, status);
       btn.addEventListener('click', () => {
         currentProvider = id;
+        window.modweebAI?.setActiveProvider?.(id);
         renderTabs();
+        renderActiveProviderSelect();
         renderProvider();
       });
       wrap.appendChild(btn);
@@ -3571,41 +3610,54 @@ async function decryptText(payload) {
       currentKey = await decryptText(state.keys[currentProvider]);
       state.decrypted[currentProvider] = currentKey;
     }
+    const defaultModel = window.modweebAI?.modelDefaults?.[currentProvider] || '';
 
     wrap.innerHTML = `
+      <div class="aiagent-field aiagent-model-field">
+        <label for="aiagentModelIdInput">معرّف النموذج</label>
+        <div class="aiagent-model-row">
+          <input type="text" id="aiagentModelIdInput" list="aiagentModelSuggestions" maxlength="160" pattern="[a-zA-Z0-9._:/-]{1,160}" placeholder="${defaultModel}" dir="ltr" autocomplete="off" spellcheck="false">
+          <button type="button" id="aiagentModelSaveBtn" class="modweeb-gen-btn secondary">حفظ النموذج</button>
+        </div>
+        <datalist id="aiagentModelSuggestions"></datalist>
+        <small class="aiagent-model-help">أدخل معرّف النموذج كما يقدمه مزوّدك؛ يُحفظ هذا الاختيار لهذا المزوّد فقط. اتركه فارغًا لإعادة النموذج الافتراضي.</small>
+        <div id="aiagentModelStatus" class="aiagent-model-status" role="status" aria-live="polite"></div>
+      </div>
       <div class="aiagent-field">
-        <label>${p.keyLabel} , ${p.name}</label>
+        <label for="aiagentKeyInput">${p.keyLabel} , ${p.name}</label>
         <div class="aiagent-input-wrap">
-          <input type="password" id="aiagentKeyInput" placeholder="${p.placeholder}" dir="ltr" autocomplete="off" spellcheck="false" value="${currentKey.replace(/"/g,'&quot;')}">
+          <input type="password" id="aiagentKeyInput" placeholder="${p.placeholder}" dir="ltr" autocomplete="off" spellcheck="false">
           <button type="button" class="toggle-vis" id="aiagentToggleVis" title="إظهار/إخفاء">
             <svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></svg>
           </button>
         </div>
       </div>
       <div class="aiagent-help">${p.help}</div>
-      ${currentProvider === 'deepseek' ? `
-      <div class="aiagent-field">
-        <label for="aiagentDeepSeekModel">نموذج DeepSeek</label>
-        <select id="aiagentDeepSeekModel" dir="ltr" aria-label="اختيار نموذج DeepSeek">
-          <option value="deepseek-flash">DeepSeek V4.1 Flash — سريع، سياق 1M، يدعم وضع التفكير</option>
-          <option value="deepseek-v4-pro">DeepSeek V4 Pro — متقدم، سياق 1M، أعلى دقة</option>
-        </select>
-      </div>
-      ` : ''}
+      <small class="aiagent-local-key-help">المفتاح المحلي اختياري إذا كان مفتاح هذا المزوّد محفوظًا في خزنة Cloudflare. ترك الحقل فارغًا لا يغيّر المفتاح المحلي المحفوظ.</small>
     `;
 
-    const deepseekModelSelect = document.getElementById('aiagentDeepSeekModel');
-    if (deepseekModelSelect && window.modweebAI){
-      const selectedModel = window.modweebAI.getModel('deepseek');
-      if (selectedModel && !Array.from(deepseekModelSelect.options).some(option => option.value === selectedModel)){
-        const customOption = document.createElement('option');
-        customOption.value = selectedModel;
-        customOption.textContent = 'نموذج مخصص — ' + selectedModel;
-        deepseekModelSelect.appendChild(customOption);
-      }
-      deepseekModelSelect.value = selectedModel || 'deepseek-flash';
-      deepseekModelSelect.addEventListener('change', () => window.modweebAI.setModel('deepseek', deepseekModelSelect.value));
+    const modelInput = document.getElementById('aiagentModelIdInput');
+    const modelSuggestions = document.getElementById('aiagentModelSuggestions');
+    const modelSaveBtn = document.getElementById('aiagentModelSaveBtn');
+    const keyInput = document.getElementById('aiagentKeyInput');
+    const providerModelField = document.querySelector('#aiagentProvider .aiagent-model-field');
+    if (providerModelField) providerModelField.hidden = window.modweebAI?.getGenerationMode?.() !== 'cloud';
+    if (modelInput && window.modweebAI){
+      modelInput.value = window.modweebAI.getModel(currentProvider) || '';
+      const suggestions = new Set([defaultModel]);
+      if (currentProvider === 'deepseek') suggestions.add('deepseek-v4-pro');
+      suggestions.forEach(value => {
+        if (!value) return;
+        const option = document.createElement('option');
+        option.value = value;
+        modelSuggestions?.appendChild(option);
+      });
+      modelSaveBtn?.addEventListener('click', saveProviderModel);
+      modelInput.addEventListener('keydown', event => {
+        if (event.key === 'Enter') { event.preventDefault(); saveProviderModel(); }
+      });
     }
+    if (keyInput) keyInput.value = currentKey;
 
     // زر الإظهار/الإخفاء
     const input = document.getElementById('aiagentKeyInput');
@@ -3628,7 +3680,27 @@ async function decryptText(payload) {
     setStatus('', '');
   }
 
-  // ============ حالة (موحّدة عبر شريط إشعارات النافذة) ============
+  function saveProviderModel(){
+    const input = document.getElementById('aiagentModelIdInput');
+    const status = document.getElementById('aiagentModelStatus');
+    if (!input || !window.modweebAI) return;
+    const requested = input.value.trim();
+    try {
+      const saved = window.modweebAI.setModel(currentProvider, requested);
+      input.value = saved;
+      if (status) {
+        status.textContent = requested ? 'تم حفظ معرّف النموذج لهذا المزوّد.' : 'تمت استعادة النموذج الافتراضي لهذا المزوّد.';
+        status.dataset.state = 'success';
+      }
+    } catch(error) {
+      if (status) {
+        status.textContent = error.message || 'معرّف النموذج غير صالح.';
+        status.dataset.state = 'error';
+      }
+    }
+  }
+
+    // ============ حالة (موحّدة عبر شريط إشعارات النافذة) ============
 function setStatus(msg, type){
   // إخفاء العنصر القديم لتفادي التعارض البصري
   const el = document.getElementById('aiagentStatus');
@@ -3648,7 +3720,13 @@ function setStatus(msg, type){
     if (!input) return;
     const val = input.value.trim();
     if (!val){
-      setStatus(' الرجاء إدخال المفتاح أولاً', 'err');
+      const remoteKey = await hasWorkerProviderKey(currentProvider, true);
+      const localKey = !!state.keys[currentProvider];
+      setStatus(localKey
+        ? 'لم يتغير المفتاح المحلي المحفوظ؛ ترك الحقل فارغًا لا يحذفه.'
+        : remoteKey
+          ? 'سيُستخدم المفتاح المحفوظ في خزنة Cloudflare؛ لم يتم تغيير أي مفتاح.'
+          : 'لا يوجد مفتاح محلي للحفظ. اتركه فارغًا فقط إذا كان مفتاح المزوّد محفوظًا في خزنة Cloudflare.', localKey || remoteKey ? 'ok' : 'err');
       return;
     }
     try{
@@ -3667,8 +3745,9 @@ renderActiveProviderSelect();  // ← جديد: تحديث القائمة (لأ�
     }
   }
 
-  // ============ حذف ============
-  function clearProvider(){
+  // ============ حذف ==========
+  async function clearProvider(){
+    const remoteKey = await hasWorkerProviderKey(currentProvider, true);
     delete state.keys[currentProvider];
     delete state.decrypted[currentProvider];
     saveStore();
@@ -3677,7 +3756,7 @@ renderActiveProviderSelect();  // ← جديد: تحديث القائمة (لأ�
     renderTabs();
     const clearBtn = document.getElementById('aiagentClearBtn');
     if (clearBtn) clearBtn.classList.remove('show');
-    setStatus(' تم حذف المفتاح', 'ok');
+    setStatus(remoteKey ? 'حُذف المفتاح المحلي فقط؛ مفتاح Cloudflare المحفوظ لم يتغير.' : 'تم حذف المفتاح المحلي.', 'ok');
     setTimeout(() => setStatus('', ''), 2500);
   }
 
@@ -3764,13 +3843,18 @@ function renderActiveProviderSelect(){
   Object.keys(PROVIDERS).forEach(id => {
     const opt = document.createElement('option');
     opt.value = id;
-    opt.textContent = PROVIDERS[id].name + (state.keys[id] ? ' ' : ' (لا مفتاح)');
+    const localKey = !!state.keys[id];
+    const cloudflareKey = hasCloudflareProviderKey(id);
+    opt.textContent = PROVIDERS[id].name + (localKey ? ' — محلي' : cloudflareKey ? ' — Cloudflare' : ' — لا مفتاح محفوظ');
     if (id === active) opt.selected = true;
     sel.appendChild(opt);
   });
   sel.onchange = () => {
     if (window.modweebAI && window.modweebAI.setActiveProvider) {
       window.modweebAI.setActiveProvider(sel.value);
+      currentProvider = sel.value;
+      renderTabs();
+      renderProvider();
       modweebShowStatus(' تم تعيين المزود النشط: ' + PROVIDERS[sel.value].name, 2000);
     }
   };
@@ -3779,6 +3863,7 @@ function renderActiveProviderSelect(){
 // ============ فتح النافذة ============
 function openAgent(){
   loadStore();
+  if (window.modweebAI && window.modweebAI.getActiveProvider) currentProvider = window.modweebAI.getActiveProvider();
   renderTabs();
   renderProvider();
   if (window.modweebAI) {
@@ -3789,6 +3874,12 @@ function openAgent(){
     window.modweebAI.refreshModeUI();
   }
   setTimeout(renderActiveProviderSelect, 100);
+  if (window.modweebAI && typeof window.modweebAI.refreshProviderVault === 'function') {
+    window.modweebAI.refreshProviderVault().then(() => {
+      renderTabs();
+      renderActiveProviderSelect();
+    });
+  }
   const popup = document.getElementById('aiPopup');
   if ((!popup || !popup.classList.contains('show')) && typeof window.openAIPopup === 'function') window.openAIPopup();
   if (typeof window.setAIPopupTab === 'function') window.setAIPopupTab('settings');

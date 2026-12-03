@@ -673,6 +673,14 @@ html.dark .mw-scroll-hint-left::before,body.dark .mw-scroll-hint-left::before{ba
 .aiagent-field .aiagent-input-wrap{display:flex;gap:6px;align-items:center}
 .aiagent-field input,.aiagent-field select{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--contentL);border-radius:8px;background:var(--contentB);color:var(--bodyC);font:500 12px/1.4 'Geist',sans-serif;direction:ltr;text-align:left}
 .aiagent-field input:focus{border-color:var(--linkC);outline:none;box-shadow:0 0 0 2px rgba(59,130,246,.12)}
+.aiagent-model-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;min-width:0}
+.aiagent-model-row input{width:100%;min-width:0}
+.aiagent-model-row .modweeb-gen-btn{min-height:34px;white-space:nowrap}
+.aiagent-model-help,.aiagent-local-key-help{display:block;color:var(--notifC);font-size:10px;line-height:1.6}
+.aiagent-model-status{min-height:0;font-size:10px;line-height:1.5}
+.aiagent-model-status:empty{display:none}
+.aiagent-model-status[data-state="success"]{color:var(--statusOkTx)}
+.aiagent-model-status[data-state="error"]{color:var(--statusErrTx)}
 .aiagent-field .toggle-vis{width:34px;height:34px;flex:0 0 34px;border:1px solid var(--contentL);border-radius:8px;background:var(--contentBa);color:var(--notifC);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .aiagent-field .toggle-vis:hover{background:var(--linkC);border-color:var(--linkC);color:var(--white)}
 .aiagent-field .toggle-vis svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -1487,6 +1495,10 @@ html body #aiSettingsPanel :is(.ai-gen-field, .aiagent-field, .aiagent-provider,
 html body #aiSettingsPanel .aiagent-input-wrap input {
   width: 0;
   flex: 1 1 0;
+}
+@media (max-width: 520px) {
+  html body #aiSettingsPanel .aiagent-model-row { grid-template-columns: minmax(0, 1fr); }
+  html body #aiSettingsPanel .aiagent-model-row .modweeb-gen-btn { justify-self: start; }
 }
 html body .ai-bottom-sheet[id] :is(.ai-gen-inline, .ai-image-actions, .mw-tools-row) {
   display: flex;

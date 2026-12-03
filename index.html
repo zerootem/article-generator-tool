@@ -257,23 +257,23 @@
       <div class="ai-gen-field">
         <label for="aiGenerationMode">طريقة التوليد</label>
         <select id="aiGenerationMode" class="ai-gen-select" onchange="window.modweebAI.setGenerationMode(this.value)">
-          <option value="cloud">مزود API — باستخدام مفتاحك</option>
-          <option value="worker" id="workerGenerationMode" disabled>خادم محمي — غير مضبوط</option>
-          <option value="manus" id="manusGenerationMode" disabled>Manus Lite — أضف MANUS_API_KEY إلى Worker</option>
-          <option value="puter">Puter — بدون مفتاح API</option>
+          <option value="cloud">مزوّد API — مفتاح محلي أو خزنة Cloudflare</option>
+          <option value="worker" id="workerGenerationMode" disabled>API عام عبر Worker — غير مضبوط</option>
+          <option value="manus" id="manusGenerationMode" disabled>Manus Lite عبر Worker — غير مهيأ</option>
+          <option value="puter">Puter — لا يحتاج مفتاح مزوّد</option>
         </select>
-        <p class="ai-gen-help">Puter سحابي ويتطلب اتصالاً بالإنترنت. قد يطلب تسجيل الدخول إلى حساب Puter، وتُرسل المطالبات إلى Puter ومزوّد النموذج. الحصة أو الرسوم تخص حساب المستخدم.</p>
+        <p id="aiGenerationModeHelp" class="ai-gen-help">اختر المسار المناسب. Manus Lite وAPI العام عبر Worker مساران مختلفان، كما أن Puter خدمة مستقلة.</p>
       </div>
       <details id="aiCloudProviderPanel" class="ai-gen-subcard" open>
         <summary class="ai-gen-subcard-title">مزوّد API النشط</summary>
         <select id="aiagentActiveProviderSelect" class="ai-gen-select"></select>
-        <p class="ai-gen-help">يُستخدم هذا الاختيار عند تحديد «مزود API». أضف مفتاح المزود من تبويب المزود أدناه.</p>
+        <p class="ai-gen-help">يُستخدم هذا الاختيار عند تحديد «مزوّد API». أدخل معرّف النموذج أدناه، واستخدم مفتاحًا محليًا مشفرًا أو مفتاحًا محفوظًا في خزنة Cloudflare.</p>
       </details>
       <details id="aiWorkerPanel" class="ai-gen-subcard" hidden>
         <summary class="ai-gen-subcard-title">الخادم الآمن</summary>
-        <p class="ai-gen-help">عند اختيار Manus Lite تُوجَّه إليه طلبات توليد المقال والمخطط والتحرير ومساعد المقال والدردشة العامة وسائر استدعاءات النص عبر Cloudflare Worker. يبقى المفتاح سرًا في Worker ولا يصل إلى المتصفح. يلزم ضبط VITE_WORKER_URL وCloudflare Access وربط KV ومحدد المعدل وإضافة MANUS_API_KEY كسرّ.</p>
-        <p class="ai-gen-help">يمكن إرفاق صور بالدردشة وطلب البحث على الويب من Manus؛ يعتمد تنفيذ البحث وإظهار المصادر على إمكانات المهمة. ويمكن طلب إنشاء صورة؛ لا تُدرج إلا إذا أعادت المهمة مرفق صورة فعليًا، وقد يكون رابطه مؤقتًا. خيار التحليل العميق يوجّه التعليمات فقط، لأن ملف Lite لا يثبت وحده استخدام نمط استدلال متقدم. ملاحظة الحصة: توثيق API يؤكد اختيار ملف Lite، لكنه لا يؤكد أن مهام API تُخصم من الرصيد اليومي المجاني لتطبيق Manus؛ راجع سجل الاستخدام والفوترة في حسابك قبل الاعتماد عليه.</p>
-        <label id="aiWorkerModelLabel" for="aiWorkerModelSelect" class="ai-gen-help">نموذج مسار API العام فقط</label>
+        <p id="aiWorkerRouteHelp" class="ai-gen-help">هذا مسار API عام يستخدم إعدادات النموذج والمفتاح في Worker؛ لا يستخدم مفتاح Manus، ولا يساوي Manus Lite.</p>
+        <p id="aiManusHelp" class="ai-gen-help" hidden>عند اختيار Manus Lite تُوجَّه طلبات التوليد والمساعد والدردشة النصية عبر Cloudflare Worker، ويبقى مفتاح Manus سرًا في Worker. يلزم ضبط VITE_WORKER_URL وCloudflare Access وKV ومحدد المعدل وMANUS_API_KEY كسرّ. يمكن طلب البحث أو الصور، لكن توفرهما يعتمد على نتيجة المهمة. لا يؤكد التوثيق احتساب طلبات API ضمن الحصة اليومية المجانية لتطبيق Manus؛ راجع سجل الاستخدام والفوترة.</p>
+        <label id="aiWorkerModelLabel" for="aiWorkerModelSelect" class="ai-gen-help">نموذج API العام المستخدم في مسار Worker</label>
         <select id="aiWorkerModelSelect" class="ai-gen-select" disabled><option value="">تحقق من إعداد الخادم أولاً</option></select>
         <p id="aiManusModelNote" class="ai-gen-help" style="display:none">Manus Lite لا يستخدم نموذج مسار API العام؛ بل يعمل بملف Lite مستقل.</p>
         <div class="ai-gen-inline">
@@ -320,9 +320,11 @@
         <p class="ai-gen-help">نماذج DeepSeek هنا تعمل عبر Puter ولا تحتاج مفتاح DeepSeek. قد يتطلب الاستخدام حساب Puter؛ الحصة المجانية والرسوم المحتملة تخص حساب المستخدم وتوافر النموذج يتغير.</p>
       </details>
     </section>
-    <details class="ai-gen-subcard" id="aiCloudKeysAccordion" open>
+    <details class="ai-gen-subcard" id="aiCloudKeysAccordion">
       <summary class="ai-gen-subcard-title">مفاتيح مزودي API وحالة الحفظ</summary>
       <div class="ai-cloud-keys-content">
+        <p id="aiProviderKeysHelp" class="ai-gen-help">يمكن ترك المفتاح المحلي فارغًا إذا كان مفتاح هذا المزوّد محفوظًا في خزنة Cloudflare. مفتاح Manus مستقل ولا يُدخل هنا.</p>
+        <p id="aiModelRouteHelp" class="ai-gen-help">معرّف النموذج الخاص بكل تبويب يُستخدم في وضع «مزوّد API». مسار Worker العام يستخدم النموذج المضبوط في الخادم، وManus Lite يستخدم ملفًا مستقلاً.</p>
     <div class="aiagent-tabs" id="aiagentTabs"></div>
     <div id="aiAgentLockScreen" style="
   display:flex; flex-direction:column; gap:10px;
@@ -715,6 +717,7 @@
     <div class="general-chat-header-actions">
       <button type="button" id="generalChatNewBtn" class="sheet-icon-button" aria-label="محادثة جديدة" title="محادثة جديدة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
       <button type="button" id="generalChatSettingsBtn" class="sheet-icon-button general-chat-panel-trigger" aria-label="إعدادات الدردشة" title="الإعدادات" aria-controls="generalChatSettingsPanel" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2A1.7 1.7 0 0 0 7.8 17l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2A1.7 1.7 0 0 0 5.4 5.8l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2A1.7 1.7 0 0 0 17 3.4l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z"/></svg></button>
+      <button type="button" id="generalChatKeysShortcut" class="sheet-icon-button" aria-label="فتح النماذج والمفاتيح" title="النماذج والمفاتيح"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9 2 2-2 2 1.5 1.5-2 2-1.5-1.5-2.5 2.5"/></svg></button>
       <button type="button" id="generalChatFullscreenBtn" class="sheet-icon-button" aria-label="ملء الشاشة" title="ملء الشاشة" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3"/></svg></button>
       <button type="button" class="sheet-close-btn" onclick="closeSheet('generalChatSheet')" aria-label="إغلاق الدردشة"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     </div>

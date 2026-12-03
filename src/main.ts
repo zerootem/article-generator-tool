@@ -210,12 +210,12 @@ document.getElementById('aiWorkerStatusButton')?.addEventListener('click', async
     if (manusOption) {
       manusOption.disabled = result.manusConfigured !== true;
       manusOption.textContent = result.manusConfigured
-        ? 'Manus Lite — يتطلب اتصالاً بالإنترنت'
+        ? 'Manus Lite عبر Worker — جاهز'
         : result.manusVerification === 'invalid'
-          ? 'Manus Lite — المفتاح مرفوض'
+          ? 'Manus Lite عبر Worker — بيانات الاعتماد غير صالحة'
           : result.manusVerification === 'unavailable'
-            ? 'Manus Lite — تعذّر التحقق'
-            : 'Manus Lite — غير مهيأ في Worker';
+            ? 'Manus Lite عبر Worker — تعذّر التحقق'
+            : 'Manus Lite عبر Worker — غير مهيأ';
     }
     const selectedMode = document.getElementById('aiGenerationMode') as HTMLSelectElement | null;
     if (result.manusConfigured !== true && selectedMode?.value === 'manus') {
@@ -229,8 +229,8 @@ document.getElementById('aiWorkerStatusButton')?.addEventListener('click', async
     }
     const modeLabels: Record<string, string> = {
       cloud: 'مزود API بمفتاحك',
-      worker: 'الخادم المحمي (مسار API العام)',
-      manus: 'Manus Lite',
+      worker: 'API عام عبر Worker',
+      manus: 'Manus Lite عبر Worker',
       puter: 'Puter',
     };
     const activeMode = selectedMode?.value || '';
@@ -349,10 +349,18 @@ function syncProviderSettings(): void {
   visible('aiCloudProviderPanel', isCloud);
   visible('aiPuterPanel', isPuter);
   visible('aiWorkerPanel', isWorker);
-  ['aiCloudKeysAccordion', 'aiagentTabs', 'aiagentProvider', 'aiAgentLockScreen', 'aiagentStatus'].forEach((id) => visible(id, isCloud));
-  ['aiagentSaveBtn', 'aiagentTestBtn', 'aiagentClearBtn'].forEach((id) => visible(id, isCloud));
+  const providerKeysAccordion = byId('aiCloudKeysAccordion') as HTMLDetailsElement | null;
+  if (providerKeysAccordion) {
+    providerKeysAccordion.hidden = false;
+    if (isCloud && !providerKeysAccordion.dataset.initialized) {
+      providerKeysAccordion.open = true;
+      providerKeysAccordion.dataset.initialized = 'true';
+    }
+  }
+  ['aiagentTabs', 'aiagentProvider', 'aiAgentLockScreen', 'aiagentStatus', 'aiagentSaveBtn', 'aiagentTestBtn', 'aiagentClearBtn']
+    .forEach((id) => visible(id, true));
   const title = byId('aiGenerationSettingsTitle');
-  if (title) title.textContent = isCloud ? 'مزود API وإدارة المفتاح' : isManus ? 'Manus Lite عبر الخادم الآمن' : isWorker ? 'النموذج الآمن على الخادم' : 'نموذج Puter';
+  if (title) title.textContent = isCloud ? 'مزوّد API والنموذج' : isManus ? 'Manus Lite عبر الخادم' : isWorker ? 'API عام عبر Worker' : 'نموذج Puter';
 }
 
 (window as any).setAIPopupTab = (name: 'generate' | 'settings') => {

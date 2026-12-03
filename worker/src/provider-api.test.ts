@@ -73,6 +73,19 @@ describe('Cloudflare provider key vault and API routing', () => {
     expect(await usage.json()).toMatchObject({ providers: { deepseek: { requests: 1, inputTokens: 11, outputTokens: 7, totalTokens: 18 } } });
   });
 
+  it('rejects malformed custom model identifiers before calling the provider', async () => {
+    const { env } = createEnv();
+    await migrate(env, 'deepseek-secret-987654');
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const response = await generateProvider(post('https://worker.example/api/provider/generate', {
+      providerId: 'deepseek', requestId, operation: 'chat', systemPrompt: 'rules', userPrompt: 'hello', model: 'deepseek model with spaces',
+    }), env, owner);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: 'invalid_request' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('routes OpenAI Responses with web search and returns only sanitized HTTPS sources', async () => {
     const { env } = createEnv();
     await migrate(env, 'openai-secret-987654');
