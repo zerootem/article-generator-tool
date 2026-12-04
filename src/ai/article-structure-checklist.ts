@@ -16,44 +16,25 @@ export interface ArticleStructureReport {
   hasIssues: boolean;
 }
 
-interface HeadingMatch {
-  level: number;
-  title: string;
-  start: number;
-  end: number;
-}
+interface HeadingMatch { level: number; title: string; start: number; end: number }
 
 function plainText(value: string): string {
-  return value
-    .replace(/<!--([\s\S]*?)-->/g, ' ')
-    .replace(/<br\s*\/?\s*>|<\/[^>]+>/gi, ' ')
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&nbsp;|&#160;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/[\u200B-\u200D\uFEFF]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return value.replace(/<!--([\s\S]*?)-->/g, ' ')
+    .replace(/<br\s*\/?\s*>|<\/(?:p|li|div|h[1-6]|summary|blockquote|td|th)>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ').replace(/&nbsp;|&#160;/gi, ' ').replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
+    .replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\s+/g, ' ').trim();
 }
 
 function normalizedTitle(value: string): string {
-  return plainText(value).toLocaleLowerCase()
-    .normalize('NFKC')
-    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
-    .replace(/[أإآٱ]/g, 'ا')
-    .replace(/ى/g, 'ي')
-    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return plainText(value).toLocaleLowerCase().normalize('NFKC')
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 }
 
 function headingMatches(html: string): HeadingMatch[] {
   const results: HeadingMatch[] = [];
-  const pattern = /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi;
-  for (const match of html.matchAll(pattern)) {
+  for (const match of html.matchAll(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi)) {
     const start = match.index ?? 0;
     results.push({ level: Number(match[1]), title: plainText(match[2]), start, end: start + match[0].length });
   }
@@ -65,16 +46,94 @@ function matchingItemTypeCount(html: string, schemaType: string): number {
   return [...html.matchAll(pattern)].length;
 }
 
-function accordionCount(html: string): number {
-  const tags = html.match(/<details\b[^>]*>/gi) || [];
-  return tags.filter((tag) => {
-    const classMatch = tag.match(/\bclass\s*=\s*(["'])([^"']*)\1/i);
-    return !!classMatch && /(?:^|\s)ac(?:\s+alt)?(?:\s|$)/i.test(classMatch[2]) && !/schema\.org\/Question/i.test(tag);
-  }).length;
+function hasHeading(title: string, patterns: RegExp): boolean { return patterns.test(normalizedTitle(title)); }
+
+function elementEnd(html: string, openIndex: number, tagName: string): number {
+  const tokens = new RegExp(`<\\/?${tagName}\\b[^>]*>`, 'gi');
+  tokens.lastIndex = openIndex;
+  let depth = 0;
+  for (let match = tokens.exec(html); match; match = tokens.exec(html)) {
+    if (/^<\//.test(match[0])) depth -= 1;
+    else if (!/\/>$/.test(match[0])) depth += 1;
+    if (depth === 0) return tokens.lastIndex;
+  }
+  return -1;
 }
 
-function hasHeading(title: string, patterns: RegExp): boolean {
-  return patterns.test(normalizedTitle(title));
+function countReadableParagraphs(fragment: string): number {
+  let html = fragment;
+  // Paragraphs inside collapsible widgets, quotations and callouts do not substitute for section narration.
+  for (let pass = 0; pass < 5; pass += 1) {
+    html = html.replace(/<details\b[^>]*>[\s\S]*?<\/details\s*>/gi, ' ')
+      .replace(/<blockquote\b[^>]*>[\s\S]*?<\/blockquote\s*>/gi, ' ')
+      .replace(/<p\b[^>]*class\s*=\s*(["'])[^"']*\b(?:note|pRef)\b[^"']*\1[^>]*>[\s\S]*?<\/p\s*>/gi, ' ');
+  }
+  return [...html.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p\s*>/gi)].filter((match) => plainText(match[1]).length > 0).length;
+}
+
+function componentNarration(fragment: string): { hasLead: boolean; hasClosing: boolean } {
+  const components: Array<{ start: number; end: number }> = [];
+  let skipUntil = 0;
+  for (const match of fragment.matchAll(/<([a-z][\w:-]*)\b([^>]*)>/gi)) {
+    const start = match.index ?? 0;
+    if (start < skipUntil) continue;
+    const tag = String(match[1]).toLowerCase();
+    const attributes = String(match[2] || '');
+    const standalone = ['ol','ul','table','blockquote','details','pre','figure'].includes(tag)
+      || (['div','p'].includes(tag) && /\bclass\s*=\s*(["'])[^"']*\b(?:alert|note|kp-wrap|dlBox|pRelate)\b[^"']*\1/i.test(attributes));
+    if (!standalone) continue;
+    const end = elementEnd(fragment, start, tag);
+    const componentEnd = end >= 0 ? end : start + match[0].length;
+    components.push({ start, end: componentEnd });
+    skipUntil = componentEnd;
+  }
+  if (!components.length) return { hasLead: true, hasClosing: true };
+  let cursor = 0;
+  let hasLead = true;
+  for (const component of components) {
+    if (!countReadableParagraphs(fragment.slice(cursor, component.start))) hasLead = false;
+    cursor = component.end;
+  }
+  return { hasLead, hasClosing: countReadableParagraphs(fragment.slice(cursor)) > 0 };
+}
+
+function balancedStructure(html: string): boolean {
+  const paired = new Set(['div','details','summary','p','h1','h2','h3','h4','h5','h6','ol','ul','li','table','thead','tbody','tr','th','td','blockquote','pre','code','a','strong','b','em','i','mark','span','figure','figcaption']);
+  const stack: string[] = [];
+  const token = /<!--[\s\S]*?-->|<\/?([a-z][\w:-]*)\b[^>]*>/gi;
+  for (const match of html.matchAll(token)) {
+    if (match[0].startsWith('<!--')) continue;
+    const name = String(match[1] || '').toLowerCase();
+    if (!paired.has(name)) continue;
+    if (/^<\//.test(match[0])) {
+      if (stack.pop() !== name) return false;
+    } else if (!/\/>$/.test(match[0])) stack.push(name);
+  }
+  return stack.length === 0;
+}
+
+function faqFraming(html: string): { intro: boolean; outro: boolean } {
+  const questionPattern = /<[^>]*\bitemtype\s*=\s*(["'])[^"']*schema\.org\/Question[^"']*\1[^>]*>/i;
+  const questions = [...html.matchAll(new RegExp(questionPattern.source, 'gi'))];
+  if (!questions.length) return { intro: false, outro: false };
+  const firstQuestion = questions[0].index ?? 0;
+  const lastQuestion = questions.at(-1)!.index ?? firstQuestion;
+  const lastOpening = questions.at(-1)![0];
+  const lastTag = lastOpening.match(/^<([a-z][\w:-]*)/i)?.[1] || 'details';
+  const lastQuestionEnd = elementEnd(html, lastQuestion, lastTag);
+  const schemaStart = html.search(/<div\b[^>]*\bitemtype\s*=\s*(["'])[^"']*schema\.org\/FAQPage[^"']*\1[^>]*>/i);
+  let outroStart = lastQuestionEnd;
+  if (schemaStart >= 0) {
+    const schemaTag = html.slice(schemaStart).match(/^<([a-z][\w:-]*)/i)?.[1] || 'div';
+    const schemaEnd = elementEnd(html, schemaStart, schemaTag);
+    if (schemaEnd >= 0 && schemaEnd > lastQuestion) outroStart = schemaEnd;
+  }
+  const before = html.slice(0, firstQuestion);
+  const after = outroStart >= 0 ? html.slice(outroStart) : '';
+  return {
+    intro: [...before.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p\s*>/gi)].some((match) => plainText(match[1]).length > 0),
+    outro: [...after.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p\s*>/gi)].some((match) => plainText(match[1]).length > 0),
+  };
 }
 
 export function inspectArticleStructure(value: unknown): ArticleStructureReport {
@@ -87,14 +146,20 @@ export function inspectArticleStructure(value: unknown): ArticleStructureReport 
   const faqEnd = faqHeading ? (h2[faqHeadingIndex + 1]?.start ?? html.length) : html.length;
   const faqHtml = faqHeading ? html.slice(faqHeading.end, faqEnd) : '';
   const faqItems = matchingItemTypeCount(faqHtml, 'Question');
-  const faqHeadingFound = !!faqHeading;
-
-  const contentSections = h2.filter((heading) =>
-    !hasHeading(heading.title, /(?:الاسئلة الشائعة|faq|الخاتمة|الخاتمه|الخلاصة|الخلاصه|conclusion)/i),
-  );
-  const missingAccordionSections = contentSections.filter((heading) => {
+  const faqFrame = faqFraming(faqHtml);
+  const conclusion = h2.find((heading) => hasHeading(heading.title, /(?:الخاتمة|الخاتمه|الخلاصة|الخلاصه|conclusion)/i));
+  const conclusionEnd = conclusion ? Math.min(h2.find((heading) => heading.start > conclusion.start)?.start ?? html.length, html.search(/<p\b[^>]*class\s*=\s*(["'])[^"']*\bpRef\b/i) >= 0 ? html.search(/<p\b[^>]*class\s*=\s*(["'])[^"']*\bpRef\b/i) : html.length) : -1;
+  const conclusionHtml = conclusion ? html.slice(conclusion.end, conclusionEnd) : '';
+  const conclusionParagraphs = countReadableParagraphs(conclusionHtml);
+  const contentSections = h2.filter((heading) => !hasHeading(heading.title, /(?:الاسئلة الشائعة|faq|الخاتمة|الخاتمه|الخلاصة|الخلاصه|conclusion)/i));
+  const sectionProblems = contentSections.flatMap((heading) => {
     const end = h2.find((next) => next.start > heading.start)?.start ?? html.length;
-    return accordionCount(html.slice(heading.end, end)) === 0;
+    const sectionHtml = html.slice(heading.end, end);
+    const readable = countReadableParagraphs(sectionHtml);
+    const narration = componentNarration(sectionHtml);
+    return readable < 2 || !narration.hasLead || !narration.hasClosing
+      ? [{ title: heading.title, readable, hasLead: narration.hasLead, hasClosing: narration.hasClosing }]
+      : [];
   });
   const proceduralSections = contentSections.filter((heading) => hasHeading(heading.title, /(?:كيفية|كيفيه|كيف|طريقة|طريقه|خطوات|دليل البدء|تثبيت|استخدام|شرح اعداد|دليل استخدام|how to|install|setup|quick start|getting started)/i));
   const missingStepsSections = proceduralSections.filter((heading) => {
@@ -104,13 +169,10 @@ export function inspectArticleStructure(value: unknown): ArticleStructureReport 
   const h1End = h1[0]?.end ?? -1;
   const firstH2Start = h2[0]?.start ?? -1;
   const introHtml = h1End >= 0 && firstH2Start > h1End ? html.slice(h1End, firstH2Start) : '';
-  const introParagraphs = [...introHtml.matchAll(/<p\b(?![^>]*\bclass\s*=\s*(["'])[^"']*\bpRef\b[^"']*\1)[^>]*>([\s\S]*?)<\/p\s*>/gi)]
+  const introParagraphs = [...introHtml.matchAll(/<p\b(?![^>]*\bclass\s*=\s*(["'])[^"']*\b(?:pRef|note)\b[^"']*\1)[^>]*>([\s\S]*?)<\/p\s*>/gi)]
     .filter((match) => plainText(match[2]).length > 0).length;
-  const hasConclusion = h2.some((heading) => hasHeading(heading.title, /(?:الخاتمة|الخاتمه|الخلاصة|الخلاصه|conclusion)/i));
   const pRefAtEnd = /<p\b[^>]*\bclass\s*=\s*(["'])[^"']*\bpRef\b[^"']*\1[^>]*>[\s\S]*?<\/p\s*>(?:\s*<!--(?:[\s\S]*?)-->\s*)*$/i.test(html);
-  const noteCount = (html.match(/\bclass\s*=\s*(["'])[^"']*(?:\bnote\b|\balert\b)[^"']*\1/gi) || []).length;
-  const quoteCount = (html.match(/<blockquote\b/gi) || []).length;
-
+  const nestedValid = balancedStructure(html);
   const checks: ArticleStructureCheck[] = [
     {
       id: 'h1', label: 'عنوان H1 رئيسي واحد', state: h1.length === 1 ? 'pass' : h1.length === 0 ? 'missing' : 'warning',
@@ -118,9 +180,9 @@ export function inspectArticleStructure(value: unknown): ArticleStructureReport 
       repairInstruction: 'أضف أو صحّح عنوان H1 رئيسياً واحداً فقط مع إبقاء بقية المقال كما هي.',
     },
     {
-      id: 'intro', label: 'مقدمتان قبل أول قسم', state: introParagraphs >= 2 ? 'pass' : 'warning',
-      detail: `عدد فقرات المقدمة المكتشفة: ${introParagraphs}.`,
-      repairInstruction: 'أكمل مقدمة المقال لتضم فقرتين واضحتين قبل أول H2، دون تكرار ملاحظة المصدر أو تغيير الأقسام الأخرى.',
+      id: 'intro', label: 'مقدمة من ثلاث فقرات مترابطة', state: introParagraphs === 3 ? 'pass' : 'warning',
+      detail: `عدد فقرات المقدمة المكتشفة قبل أول H2: ${introParagraphs}.`,
+      repairInstruction: 'أكمل المقدمة لتتكون من ثلاث فقرات مختلفة ومترابطة قبل أول H2، دون إعادة صياغة الفكرة نفسها أو تغيير الأقسام الأخرى.',
     },
     {
       id: 'h2', label: 'أقسام بعناوين H2', state: h2.length > 0 ? 'pass' : 'missing',
@@ -128,24 +190,24 @@ export function inspectArticleStructure(value: unknown): ArticleStructureReport 
       repairInstruction: 'قسّم متن المقال إلى عناوين H2 موضوعية وواضحة مع الحفاظ على ترتيب المحتوى الحالي.',
     },
     {
-      id: 'faq', label: 'قسم FAQ بأربعة أسئلة على الأقل', state: faqHeadingFound && faqItems >= 4 ? 'pass' : faqHeadingFound && faqItems > 0 ? 'warning' : 'missing',
-      detail: !faqHeadingFound ? 'لم يُعثر على عنوان «الأسئلة الشائعة» أو FAQ.' : `عنوان FAQ موجود، والأسئلة المنظمة المكتشفة: ${faqItems}.`,
-      repairInstruction: 'أضف أو أكمل قسماً واحداً بعنوان «الأسئلة الشائعة» (FAQ) قبل الخاتمة، وفيه 4–5 أسئلة واقعية مع إجابات مرتبطة بالمقال. لا تخترع حقائق أو روابط، ولا تكرر أسئلة المتن.',
+      id: 'section-shape', label: 'تمهيد وشرح وانتقال مناسب داخل الأقسام', state: !contentSections.length ? 'missing' : sectionProblems.length ? 'warning' : 'pass',
+      detail: !contentSections.length ? 'لا توجد أقسام H2 موضوعية يمكن فحصها.' : sectionProblems.length ? `تحتاج أقسام إلى فقرات شرح/سياق أو تمهيد قبل عناصرها أو فقرة ختامية: ${sectionProblems.map((item) => `«${item.title}»`).join('، ')}.` : 'تتضمن الأقسام فقرات شارحة وسياقاً قبل العناصر المستقلة وخاتمة عند وجودها.',
+      repairInstruction: `أضف فقط الشرح أو السياق أو الفقرة الختامية الناقصة للأقسام التالية: ${sectionProblems.map((item) => `«${item.title}»`).join('، ') || 'لا توجد نواقص'}. لا تضف اقتباساً أو تنبيهاً أو قائمة أو أكورديوناً لمجرد استيفاء عدد؛ استخدم العنصر فقط إذا خدم المحتوى.`,
     },
     {
-      id: 'accordions', label: 'أكورديون في نهاية كل قسم H2 موضوعي', state: missingAccordionSections.length === 0 && contentSections.length > 0 ? 'pass' : missingAccordionSections.length ? 'warning' : 'missing',
-      detail: !contentSections.length ? 'لا توجد أقسام H2 موضوعية يمكن التحقق منها.' : missingAccordionSections.length ? `الأكورديون مفقود بعد: ${missingAccordionSections.map((heading) => `«${heading.title}»`).join('، ')}.` : `وجد أكورديوناً في الأقسام الموضوعية (${contentSections.length}).`,
-      repairInstruction: `أضف أكورديوناً واحداً من نمط details.ac أو details.ac.alt في نهاية كل قسم H2 موضوعي يفتقده: ${missingAccordionSections.map((heading) => `«${heading.title}»`).join('، ') || 'الأقسام التي لا تحتويه'}. لا تضف واحداً إلى قسم FAQ ولا تغيّر النص الموجود.`,
+      id: 'faq', label: 'FAQ مستقل بمقدمة وخاتمة وأربعة أسئلة', state: faqHeading && faqItems >= 4 && faqFrame.intro && faqFrame.outro ? 'pass' : faqHeading ? 'warning' : 'missing',
+      detail: !faqHeading ? 'لم يُعثر على عنوان «الأسئلة الشائعة» أو FAQ.' : `أسئلة FAQ المنظمة: ${faqItems}؛ المقدمة ${faqFrame.intro ? 'موجودة' : 'مفقودة'}؛ الفقرة الختامية ${faqFrame.outro ? 'موجودة' : 'مفقودة'}.`,
+      repairInstruction: 'أضف أو أكمل قسماً مستقلاً بعنوان «الأسئلة الشائعة» قبل الخاتمة، وفقرة تمهيد قبله وفقرة ربط بعده، مع 4–5 أسئلة حقيقية وإجابات مرتبطة بالمقال. لا تختلق حقائق أو روابط ولا تكرر أسئلة المتن.',
     },
     {
-      id: 'steps', label: 'قائمة ol.steps للأقسام الإجرائية', state: !proceduralSections.length || !missingStepsSections.length ? 'pass' : 'warning',
+      id: 'steps', label: 'خطوات مرقمة عند وجود إجراء فعلي', state: !proceduralSections.length || !missingStepsSections.length ? 'pass' : 'warning',
       detail: !proceduralSections.length ? 'لم يُكتشف عنوان إجرائي؛ لا تُطلب خطوات مرقمة.' : missingStepsSections.length ? `قائمة الخطوات مفقودة بعد: ${missingStepsSections.map((heading) => `«${heading.title}»`).join('، ')}.` : 'تتضمن الأقسام الإجرائية قائمة ol.steps.',
       repairInstruction: `أضف قائمة <ol class='steps'> من 3–7 خطوات عملية متسلسلة داخل الأقسام الإجرائية التي تفتقدها فقط: ${missingStepsSections.map((heading) => `«${heading.title}»`).join('، ') || 'لا توجد نواقص'}. لا تضف خطوات إلى أقسام المقارنة أو الوصف غير الإجرائي.`,
     },
     {
-      id: 'conclusion', label: 'خاتمة واضحة', state: hasConclusion ? 'pass' : 'warning',
-      detail: hasConclusion ? 'وجد عنواناً للخاتمة.' : 'لم يُكتشف عنوان خاتمة واضح.',
-      repairInstruction: 'أضف خاتمة موجزة تلخص فائدة المقال، مع عنوان H2 مناسب، قبل فقرة المصدر النهائية.',
+      id: 'conclusion', label: 'خاتمة بفقرتين أو أكثر', state: conclusion && conclusionParagraphs >= 2 ? 'pass' : 'warning',
+      detail: conclusion ? `عدد فقرات الخاتمة الواضحة: ${conclusionParagraphs}.` : 'لم يُكتشف عنوان خاتمة واضح.',
+      repairInstruction: 'أضف خاتمة بعنوان H2 مناسب وفقرتين أو أكثر تلخصان النتائج وتقدمان خلاصة عملية، قبل فقرة المصدر النهائية، دون تكرار المقدمة.',
     },
     {
       id: 'source', label: 'فقرة المصدر pRef في نهاية المقال', state: pRefAtEnd ? 'pass' : 'warning',
@@ -153,9 +215,9 @@ export function inspectArticleStructure(value: unknown): ArticleStructureReport 
       repairInstruction: "أضف في نهاية المقال فقط التعليق <!--[ Post Reference paragraph ]--> ثم <p class='pRef'>المصدر: ModWeeb<br>تم إعداد وتنسيق المقال عبر ModWeeb AI</p>، ولا تضع أي محتوى بعدها.",
     },
     {
-      id: 'notes-quotes', label: 'ملاحظات واقتباسات مساندة', state: noteCount > 0 && quoteCount > 0 ? 'pass' : 'warning',
-      detail: `عناصر الملاحظة/التنبيه: ${noteCount}؛ الاقتباسات: ${quoteCount}.`,
-      repairInstruction: 'أضف ملاحظة مفيدة واقتباساً ذا صلة في الأقسام التي تحتاجهما فقط، مع عدم اختلاق اقتباس منسوب إلى شخص أو جهة.',
+      id: 'nested', label: 'تداخل HTML سليم ومتوازن', state: nestedValid ? 'pass' : 'warning',
+      detail: nestedValid ? 'وسوم الحاويات والعناصر المتداخلة متوازنة في المخرجات.' : 'اكتُشف وسم حاوية غير متوازن أو متداخل بترتيب غير صالح.',
+      repairInstruction: 'أصلح فقط إغلاق وسوم HTML المتداخلة أو ترتيبها؛ احتفظ بمحتواها وخصائص العناصر، ولا تحول محتوى المقال أو تفاصيل الكود إلى عناصر غير مدعومة.',
     },
   ];
   const passed = checks.filter((check) => check.state === 'pass').length;
@@ -170,6 +232,6 @@ export function buildStructureRepairPrompt(report: ArticleStructureReport): stri
   return [
     'افحص بنية المقال الحالية وأصلح النواقص المؤكدة التالية فقط، باستخدام أقل رقع موضعية ممكنة:',
     ...repairs.map((check) => `- ${check.label}: ${check.repairInstruction}`),
-    'حافظ حرفياً على كل المحتوى والروابط والعناصر غير المرتبطة بهذه النواقص. لا تخترع بيانات أو مصادر أو روابط. إذا تعذّر تحديد موضع فريد وآمن، اسأل للتوضيح ولا تنشئ رقعة تخمينية. أظهر المعاينة قبل التطبيق.',
+    'حافظ حرفياً على كل المحتوى والروابط والعناصر غير المرتبطة بهذه النواقص. لا تختلق بيانات أو مصادر أو روابط. لا تضف عناصر حشو؛ إذا تعذّر تحديد موضع فريد وآمن، اسأل للتوضيح ولا تنشئ رقعة تخمينية. أظهر المعاينة قبل التطبيق.',
   ].join('\n');
 }

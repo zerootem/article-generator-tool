@@ -13,6 +13,19 @@ let modweebArticleHTML = "";
 let modweebSortableInstance = null;
 let modweebDragEnabled = true;
 
+function modweebCleanArticleTitle(value){
+    if (typeof window.modweebNormalizeArticleTitle === 'function') return window.modweebNormalizeArticleTitle(value);
+    let title = String(value || '').trim();
+    for (let pass = 0; pass < 2; pass++) {
+        title = title.replace(/&lt;(\/?)\s*[a-z][\w-]*\b[^&]*?&gt;/gi, ' ')
+            .replace(/&amp;(lt|gt|quot|#39|nbsp);/gi, '&$1;')
+            .replace(/&lt;|&#0*60;|&#x0*3c;/gi, '<').replace(/&gt;|&#0*62;|&#x0*3e;/gi, '>')
+            .replace(/&amp;/gi, '&');
+    }
+    return title.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<\/?[a-z][\w:-]*(?:\s[^<>]*?)?\s*\/?>/gi, ' ')
+        .replace(/[<>]/g, ' ').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\s+/g, ' ').trim().slice(0, 180);
+}
+
 /* ============================================================
    2. كشف الوضع الليلي من قالب بلوجر تلقائياً
    ============================================================ */
@@ -859,7 +872,8 @@ function modweebRenderPreviewItem(b){
             const tag = b.headingLevel || "h2";
             const before = b.headingBefore ? ` data-before="${modweebEscapeAttr(b.headingBefore)}"` : '';
             const after  = b.headingAfter  ? ` data-after="${modweebEscapeAttr(b.headingAfter)}"`  : '';
-            return `<${tag}${before}${after}>${modweebEscapeHtml(b.content||"")}</${tag}>`;
+            const headingText = String(tag).toLowerCase() === 'h1' ? modweebCleanArticleTitle(b.content) : (b.content||"");
+            return `<${tag}${before}${after}>${modweebEscapeHtml(headingText)}</${tag}>`;
         }
 
         /* ─── Paragraph (normal / indent / dropcap / ref) ─── */
@@ -1079,30 +1093,51 @@ function modweebWrapAccordionContent(content){
     return `<p>${c}</p>`;
 }
 
+function modweebRenderNestedSectionList(sections){
+    if (!Array.isArray(sections)) return '';
+    return sections.map((section, index) => {
+        if (!section || typeof section !== 'object' || typeof section.type !== 'string') return '';
+        const block = { id: `nested-${index}`, ...section };
+        if (section.type === 'keyPoints') block.steps = Array.isArray(section.items) ? section.items : [];
+        return modweebRenderPreviewItem(block);
+    }).filter(Boolean).join('\n');
+}
+
+function modweebRenderAccordionBody(item){
+    const nested = modweebRenderNestedSectionList(item && item.children);
+    return nested || modweebWrapAccordionContent(item && item.content || '');
+}
+
         /* ─── Spoiler / Accordion / Group / Blur ─── */
         case "spoiler":
         case "accordion":
         case "accordionGroup": {
             /* Blur Text Spoiler (span.spoiler) */
             if (b.accordionType === "blur") {
+                const nested = modweebRenderNestedSectionList(b.children);
+                if (nested) {
+                    const summary = modweebEscapeHtml(b.summary || "تفصيل إضافي");
+                    return `<details class="sp"><summary data-show="Show all" data-hide="Hide all">${summary}</summary><div>${nested}</div></details>`;
+                }
                 return b.spoilerBlurText
                     ? `<span class="spoiler" role="button" tabindex="0" aria-expanded="false">${modweebEscapeHtml(b.spoilerBlurText)}</span>`
                     : '';
             }
             /* Details.sp */
             if (b.accordionType === "sp") {
-                return `<details class="sp"><summary data-show="Show all" data-hide="Hide all">${b.summary||"Spoiler:"}</summary><div>${modweebWrapAccordionContent(b.content)}</div></details>`;
+                return `<details class="sp"><summary data-show="Show all" data-hide="Hide all">${b.summary||"Spoiler:"}</summary><div>${modweebRenderAccordionBody(b)}</div></details>`;
             }
             /* Accordion (ac / ac alt) */
             if (b.accordionType === "ac" || b.accordionType === "ac alt") {
                 const alt = b.accordionType === "ac alt" ? " alt" : "";
-                return `<details class="ac${alt}"><summary>${b.summary||"العنوان"}</summary><div>${modweebWrapAccordionContent(b.content)}</div></details>`;
+                return `<details class="ac${alt}"><summary>${b.summary||"العنوان"}</summary><div>${modweebRenderAccordionBody(b)}</div></details>`;
             }
             /* Grouped (showH) */
             if (b.accordionType === "group") {
                 let h = `<div class="showH">`;
+                h += modweebRenderNestedSectionList(b.children);
                 for (const it of (b.accordions||[])) {
-                    h += `<details class="ac${it.alt?" alt":""}"><summary>${it.summary||""}</summary><div>${modweebWrapAccordionContent(it.content)}</div></details>`;
+                    h += `<details class="ac${it.alt?" alt":""}"><summary>${it.summary||""}</summary><div>${modweebRenderAccordionBody(it)}</div></details>`;
                 }
                 return h + `</div>`;
             }
@@ -1113,7 +1148,9 @@ function modweebWrapAccordionContent(content){
         case "faq": {
             let h = `<div class="showH" itemscope itemtype="https://schema.org/FAQPage">`;
             for (const it of (b.faqItems||[])) {
-                h += `<details class="ac" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question"><summary itemprop="name">${it.question||""}</summary><div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer"><p itemprop="text">${it.answer||""}</p></div></details>`;
+                const nestedAnswer = modweebRenderNestedSectionList(it.answerChildren);
+                const answer = nestedAnswer ? `<div itemprop="text">${nestedAnswer}</div>` : `<p itemprop="text">${it.answer||""}</p>`;
+                h += `<details class="ac" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question"><summary itemprop="name">${it.question||""}</summary><div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">${answer}</div></details>`;
             }
             return h + `</div>`;
         }
@@ -1604,19 +1641,19 @@ async function aiGenerateArticle(){
         opening: (document.getElementById('aiOpening')||{}).value || 'brief',
         hasConclusion:   true,
         hasTables:       chk('aiHasTables'),
-        hasH3:           true,
-        hasLists:        true,
-        hasItalics:      true,
-        hasQuotes:       true,
+        hasH3:           chk('aiHasH3'),
+        hasLists:        chk('aiHasLists'),
+        hasItalics:      chk('aiHasItalics'),
+        hasQuotes:       chk('aiHasQuotes'),
         hasKeyPoints:    chk('aiHasKeyPoints'),
-        hasInstructions: true,
-        hasBold:         true,
-        hasNotes:        true,
-        hasAlerts:       true,
-        hasBlur:         true,
-        hasMark:         true,
-        hasAccordionVariants: true,
-        hasCode:         true,
+        hasInstructions: chk('aiHasInstructions'),
+        hasBold:         chk('aiHasBold'),
+        hasNotes:        chk('aiHasNotes'),
+        hasAlerts:       chk('aiHasAlerts'),
+        hasBlur:         chk('aiHasBlur'),
+        hasMark:         chk('aiHasMark'),
+        hasAccordionVariants: chk('aiHasAccordionVariants'),
+        hasCode:         chk('aiHasCode'),
         enforceRequiredStructure: true,
         hasImages:       chk('aiHasImages'),
         hasYoutube:      chk('aiHasYoutube'),
@@ -1710,10 +1747,11 @@ async function aiGenerateArticle(){
 }
 
 function aiSelectTitle(t){
+    const cleanTitle = modweebCleanArticleTitle(t);
     const inp = document.getElementById('aiTopic');
-    if (inp) inp.value = t.trim();
+    if (inp) inp.value = cleanTitle;
     const titleInput = document.getElementById('bloggerPostTitle');
-    if (titleInput) { titleInput.value = t.trim(); modweebAutoSlug(t.trim()); }
+    if (titleInput) { titleInput.value = cleanTitle; modweebAutoSlug(cleanTitle); }
     window.modweebSaveAiDraft?.();
     window.modweebSaveBloggerDraft?.();
     const box = document.getElementById('titleSuggestions');
@@ -1893,6 +1931,7 @@ function aiApplySections(data){
                 b.content       = sec.content || '';
                 b.accordionType = sec.accordionType || 'ac';
                 b.spoilerBlurText = sec.spoilerBlurText || '';
+                b.children = Array.isArray(sec.children) ? sec.children : [];
                 if (Array.isArray(sec.accordions) && sec.accordions.length) {
                     b.accordions = sec.accordions;
                 }
@@ -1901,7 +1940,10 @@ function aiApplySections(data){
             /* ─── faq ─── */
             case 'faq':
                 b.faqItems = Array.isArray(sec.faqItems) && sec.faqItems.length
-                    ? sec.faqItems : [{question:'', answer:''}];
+                    ? sec.faqItems.map(item => ({
+                        ...item,
+                        answerChildren: Array.isArray(item.answerChildren) ? item.answerChildren : []
+                    })) : [{question:'', answer:''}];
                 break;
 
             /* ─── downloadBox ─── */
@@ -2040,6 +2082,7 @@ function aiApplySections(data){
 
     /* ─── بيانات المستند (العنوان/Meta/الوسوم) ─── */
     if (data.title) {
+        data.title = modweebCleanArticleTitle(data.title);
         const ti = document.getElementById('bloggerPostTitle');
         if (ti) { ti.value = data.title; modweebAutoSlug(data.title); }
         const aiTopic = document.getElementById('aiTopic');
@@ -2347,14 +2390,6 @@ function seoAnalyzeArticle(){
             if (!faqItems) seoAddCheck(checks, 'fail', 'لا يوجد قسم أسئلة شائعة (FAQ)', true, 'نهاية المقال قبل الخاتمة', 'أضف H2 «الأسئلة الشائعة» مع 4–5 أسئلة وأجوبة.');
             else if (faqItems < 4) seoAddCheck(checks, 'warn', 'أسئلة FAQ أقل من 4 (' + faqItems + ')', false, 'قسم الأسئلة الشائعة', 'أضف أسئلة بحثية واقعية حتى 5.');
             else seoAddCheck(checks, 'pass', 'قسم FAQ يحتوي ' + faqItems + ' أسئلة', false, 'قسم الأسئلة الشائعة', 'راجع تطابق الأجوبة مع المتن.');
-
-            const h2Nodes = Array.from(doc.body.querySelectorAll('h2'));
-            const sectionAccordions = doc.body.querySelectorAll('details.ac').length;
-            if (h2Nodes.length && sectionAccordions < Math.min(h2Nodes.length, 3)) seoAddCheck(checks, 'warn', 'أكورديونات الأقسام قليلة (' + sectionAccordions + ')', false, 'أقسام H2', 'أضف أكورديون ac واحداً في نهاية كل قسم موضوعي.');
-            const markCount = doc.body.querySelectorAll('mark').length;
-            const codeCount = doc.body.querySelectorAll('code').length;
-            if (!markCount && wordCount > 400) seoAddCheck(checks, 'warn', 'لا يوجد تمييز <mark>', false, 'الفقرات', 'ميّز 2–4 عبارات مهمة فقط.');
-            if (!codeCount && wordCount > 600) seoAddCheck(checks, 'warn', 'لا يوجد <code> للمصطلحات أو الأرقام', false, 'الفقرات', 'استخدم code للأرقام والمصطلحات الإنجليزية عند ورودها.');
 
             const slugEl = document.getElementById('seoSlugField') || document.getElementById('bloggerPostSlug');
             const slug = String(slugEl ? slugEl.value : '').trim();
@@ -2836,7 +2871,7 @@ async function templateGenerateAndInsert(){
    ============================================================ */
 async function exportArticle(format){
     generateFullHTML();
-    const title = (document.getElementById('aiTopic')||{}).value || 'article';
+    const title = modweebCleanArticleTitle((document.getElementById('bloggerPostTitle')||{}).value || (document.getElementById('aiTopic')||{}).value || 'article') || 'article';
     if (format === 'html') {
         const cssLink = document.querySelector('link[data-export-css]') || document.querySelector('link[rel="stylesheet"][href$=".css"]');
         let appCss = '';
@@ -2863,7 +2898,7 @@ async function exportArticle(format){
         t.innerHTML = modweebArticleHTML;
         modweebDownloadText(t.textContent || '', title + '.txt', 'text/plain');
     } else if (format === 'json') {
-        const articleTitle = (document.getElementById('bloggerPostTitle')||{}).value || title;
+        const articleTitle = modweebCleanArticleTitle((document.getElementById('bloggerPostTitle')||{}).value || title);
         const metaDescription = (document.getElementById('bloggerMetaDescription')||{}).value || '';
         const outputMeta = window.modweebLastArticleOutput || {};
         const outputAnalysis = typeof window.modweebAnalyzeArticleHtml === 'function'
@@ -3150,7 +3185,7 @@ function buildBloggerPostPayload({blogId, postType, title, labels, content}){
     const articleContent = String(content || '');
     const pageContent = articleContent.replace(/<!--\s*more\s*-->\s*/gi, '');
     const payload = {
-        title: String(title || '').trim().slice(0, 150),
+        title: modweebCleanArticleTitle(title || '').slice(0, 150),
         content: isPage
             ? pageContent
             : articleContent.includes('<!--more-->') ? articleContent : '<!--more-->\n' + articleContent
@@ -3182,7 +3217,9 @@ async function publishToBlogger(retry, internalState){
     if (idMatch) blogId = idMatch[1];
 
     const postType = (document.getElementById('bloggerPostType')||{}).value || 'post';
-    const title = (document.getElementById('bloggerPostTitle')||{}).value?.trim() || '';
+    const title = modweebCleanArticleTitle((document.getElementById('bloggerPostTitle')||{}).value) || '';
+    const titleField = document.getElementById('bloggerPostTitle');
+    if (titleField) titleField.value = title;
     const labels = (document.getElementById('bloggerPostLabels')||{}).value?.trim() || '';
     if (!title) { showFailurePopup('يرجى إدخال عنوان المقال'); return; }
     if (!modweebArticleHTML || !modweebArticleHTML.trim()) generateFullHTML();
@@ -3329,7 +3366,9 @@ if (cr && !cr.value.trim()) {
     const data = read();
     Object.keys(FIELDS).forEach(id => {
       const el = document.getElementById(id);
-      if (el && !el.value && data[FIELDS[id]]) el.value = data[FIELDS[id]];
+      if (el && !el.value && data[FIELDS[id]]) el.value = id === 'bloggerPostTitle'
+        ? modweebCleanArticleTitle(data[FIELDS[id]])
+        : data[FIELDS[id]];
     });
   }
   function bind(){

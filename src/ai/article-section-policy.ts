@@ -41,10 +41,10 @@ const SECTION_FIELDS: Record<string, string[]> = {
   list: ['type', 'listItems', 'listStyle'],
   keyPoints: ['type', 'items'],
   table: ['type', 'tableRows', 'tableCols', 'tableData', 'tableClasses'],
-  accordion: ['type', 'summary', 'content', 'accordionType', 'accordions'],
-  accordionGroup: ['type', 'summary', 'content', 'accordionType', 'accordions'],
+  accordion: ['type', 'summary', 'content', 'accordionType', 'accordions', 'children'],
+  accordionGroup: ['type', 'summary', 'content', 'accordionType', 'accordions', 'children'],
   faq: ['type', 'faqItems'],
-  spoiler: ['type', 'summary', 'content', 'accordionType', 'spoilerBlurText'],
+  spoiler: ['type', 'summary', 'content', 'accordionType', 'spoilerBlurText', 'children'],
   code: ['type', 'codeContent', 'codeLanguage', 'codeComment', 'codeSource', 'codeLines', 'codeCopy', 'codeHighlight', 'codeSyntax'],
   codeTabs: ['type', 'tabHtml', 'tabHtmlSource', 'tabCss', 'tabCssSource', 'tabJs', 'tabJsSource', 'tabJson', 'tabJsonSource'],
   inlineCode: ['type', 'inlineCode'],
@@ -60,8 +60,30 @@ const SECTION_FIELDS: Record<string, string[]> = {
   relatedManual: ['type', 'relatedTitle', 'relatedLinks'],
   relatedAuto: ['type', 'relatedAutoLabel', 'relatedMax', 'relatedDataLabel', 'relatedSortBy', 'relatedRandom'],
 };
-const REQUIRED_OPENING_NOTE = 'تم إعداد هذا المقال عبر ModWeeb AI باستخدام تقنيات توليد المحتوى الحديثة مع التركيز على الوضوح والدقة.';
 const REQUIRED_POST_REFERENCE = "<!--[ Post Reference paragraph ]--><p class='pRef'>المصدر: ModWeeb<br>تم إعداد وتنسيق المقال عبر ModWeeb AI</p>";
+
+/** Return a display-safe title string, never inline HTML. */
+export function normalizeArticleTitle(value: unknown): string {
+  let title = String(value ?? '').trim();
+  for (let pass = 0; pass < 2; pass += 1) {
+    title = title
+      .replace(/&lt;(\/?)\s*([a-z][\w-]*)\b[^&]*?&gt;/gi, ' ')
+      .replace(/&amp;(lt|gt|quot|#39|nbsp);/gi, '&$1;')
+      .replace(/&lt;|&#0*60;|&#x0*3c;/gi, '<')
+      .replace(/&gt;|&#0*62;|&#x0*3e;/gi, '>')
+      .replace(/&quot;|&#0*34;|&#x0*22;/gi, '"')
+      .replace(/&#0*39;|&#x0*27;|&apos;/gi, "'")
+      .replace(/&amp;/gi, '&');
+  }
+  return title
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<\/?[a-z][\w:-]*(?:\s[^<>]*?)?\s*\/?>/gi, ' ')
+    .replace(/[<>]/g, ' ')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 180);
+}
 
 function isRecord(value: unknown): value is RecordValue {
   return !!value && typeof value === 'object' && !Array.isArray(value);
@@ -170,7 +192,9 @@ function positiveRequest(customRequest: string, english: RegExp, arabic: RegExp)
 
 function allowedSectionTypes(options: ArticleSectionPolicyOptions, urls: Set<string>): Set<string> {
   const custom = options.customRequest || '';
-  const types = new Set(['basics', 'heading', 'paragraph', 'toc', 'steps', 'accordion', 'faq']);
+  const types = new Set(['basics', 'heading', 'paragraph', 'toc', 'faq']);
+  if (options.hasAccordionVariants !== false) types.add('accordion');
+  if (options.hasInstructions !== false) types.add('steps');
   if (options.hasAccordionVariants) types.add('accordionGroup');
   if (options.hasNotes || positiveRequest(custom, /\b(?:add|include|create|insert)\b.{0,35}\bnote\b/i, /(?:أضف|اضف|أدرج|ادرج|أنشئ|انشئ).{0,35}(?:ملاحظة|تنويه)/i)) types.add('note');
   if (options.hasAlerts || positiveRequest(custom, /\b(?:add|include|create|insert)\b.{0,35}\balert\b/i, /(?:أضف|اضف|أدرج|ادرج|أنشئ|انشئ).{0,35}(?:تنبيه)/i)) types.add('alert');
@@ -219,12 +243,43 @@ function filenameFromUrl(value: string): string | undefined {
   }
 }
 
-function copyKnownFields(section: RecordValue, type: string, urls: Set<string>, options: ArticleSectionPolicyOptions): RecordValue | null {
+interface NestedSectionBudget { count: number }
+const NESTED_SECTION_TYPES = new Set(['heading', 'paragraph', 'note', 'alert', 'blockquote', 'steps', 'list', 'keyPoints', 'table', 'accordion', 'accordionGroup', 'spoiler', 'code', 'inlineCode', 'kbd', 'mark']);
+
+function normalizeNestedSections(value: unknown, urls: Set<string>, options: ArticleSectionPolicyOptions, depth: number, budget: NestedSectionBudget): RecordValue[] {
+  if (!Array.isArray(value) || depth > 3 || budget.count >= 80) return [];
+  const allowed = allowedSectionTypes(options, urls);
+  const result: RecordValue[] = [];
+  for (const candidate of value.slice(0, 24)) {
+    if (budget.count >= 80) break;
+    budget.count += 1;
+    if (!isRecord(candidate) || typeof candidate.type !== 'string') continue;
+    const rawType = candidate.type.trim().toLocaleLowerCase();
+    const alias = SECTION_FIELDS[rawType] ? rawType : (SECTION_TYPE_ALIASES[rawType] || rawType);
+    if (!NESTED_SECTION_TYPES.has(alias) || !allowed.has(alias)) continue;
+    const normalized: RecordValue = { ...candidate, type: alias };
+    if (alias === 'heading') {
+      const level = String(normalized.headingLevel || (/^h[1-6]$/.test(rawType) ? rawType : 'h3'));
+      if (!['h3', 'h4', 'h5', 'h6'].includes(level)) continue;
+      normalized.headingLevel = level;
+    }
+    const section = copyKnownFields(normalized, alias, urls, options, depth, budget);
+    if (section) result.push(section);
+  }
+  return result;
+}
+
+function copyKnownFields(section: RecordValue, type: string, urls: Set<string>, options: ArticleSectionPolicyOptions, depth = 0, budget: NestedSectionBudget = { count: 0 }): RecordValue | null {
   const result: RecordValue = { type };
   const sourceText = inputText(options);
   for (const key of SECTION_FIELDS[type]) {
     if (key === 'type' || section[key] === undefined) continue;
     const value = section[key];
+    if (key === 'children') {
+      const children = normalizeNestedSections(value, urls, options, depth + 1, budget);
+      if (children.length) result.children = children;
+      continue;
+    }
     if (['headingLevel', 'paragraphStyle', 'tocStyle', 'noteStyle', 'alertStyle', 'quoteStyle', 'listStyle', 'accordionType', 'codeLanguage', 'imageStyle', 'imageCaptionStyle', 'imageScrollStyle', 'scrollHeight', 'markClass', 'youtubeMode', 'ratio', 'linkStyle', 'buttonIcon', 'audioPreload', 'videoPreload', 'videoType', 'relatedSortBy', 'basicsMode', 'downloadType'].includes(key)) {
       const validValues: Record<string, string[]> = {
         headingLevel: ['h1','h2','h3','h4','h5','h6'], paragraphStyle: ['normal','indent','dropcap','ref'], tocStyle: ['automatic','manual'], basicsMode: ['all','snippet','thumbnail'], downloadType: ['zip','rar','pdf','apk','docx','xlsx','mp3','mp4'], imageScrollStyle: ['glImg','psImg'],
@@ -242,8 +297,6 @@ function copyKnownFields(section: RecordValue, type: string, urls: Set<string>, 
       if (typeof value === 'string' && ((key !== 'audioTitle' && key !== 'relatedDataLabel') || inputContains(value, sourceText))) {
         result[key] = type === 'paragraph' && key === 'content' && value === REQUIRED_POST_REFERENCE
           ? REQUIRED_POST_REFERENCE
-          : type === 'note' && key === 'content' && value === REQUIRED_OPENING_NOTE
-            ? REQUIRED_OPENING_NOTE
           : ['content','summary','spoilerBlurText'].includes(key) ? sanitizeInlineHtml(value, urls)
             : ['refSource','tocLabel','quoteAuthor','markText','caption','linkText','buttonText','fileName','fileSize','relatedTitle','relatedAutoLabel'].includes(key) ? sanitizePlainText(value, urls) : value;
       }
@@ -263,7 +316,12 @@ function copyKnownFields(section: RecordValue, type: string, urls: Set<string>, 
       continue;
     }
     if (key === 'faqItems' && Array.isArray(value)) {
-      result[key] = value.filter(isRecord).map((item) => ({ question: sanitizeInlineHtml(text(item.question) || '', urls), answer: sanitizeInlineHtml(text(item.answer) || '', urls) })).filter((item) => item.question && item.answer).slice(0, 5);
+      result[key] = value.filter(isRecord).map((item) => {
+        const faqItem: RecordValue = { question: sanitizeInlineHtml(text(item.question) || '', urls), answer: sanitizeInlineHtml(text(item.answer) || '', urls) };
+        const answerChildren = normalizeNestedSections(item.answerChildren, urls, options, depth + 1, budget);
+        if (answerChildren.length) faqItem.answerChildren = answerChildren;
+        return faqItem;
+      }).filter((item) => item.question && (item.answer || Array.isArray(item.answerChildren))).slice(0, 5);
       continue;
     }
     if (key === 'tocManualItems' && Array.isArray(value)) {
@@ -271,7 +329,12 @@ function copyKnownFields(section: RecordValue, type: string, urls: Set<string>, 
       continue;
     }
     if (key === 'accordions' && Array.isArray(value)) {
-      result[key] = value.filter(isRecord).map((item) => ({ summary: sanitizeInlineHtml(text(item.summary) || '', urls), content: sanitizeInlineHtml(text(item.content) || '', urls), alt: item.alt === true })).filter((item) => item.summary && item.content);
+      result[key] = value.filter(isRecord).map((item) => {
+        const accordion: RecordValue = { summary: sanitizeInlineHtml(text(item.summary) || '', urls), content: sanitizeInlineHtml(text(item.content) || '', urls), alt: item.alt === true };
+        const children = normalizeNestedSections(item.children, urls, options, depth + 1, budget);
+        if (children.length) accordion.children = children;
+        return accordion;
+      }).filter((item) => item.summary && (item.content || Array.isArray(item.children)));
       continue;
     }
     if (key === 'relatedLinks' && Array.isArray(value)) {
@@ -314,13 +377,13 @@ function copyKnownFields(section: RecordValue, type: string, urls: Set<string>, 
   }
 
   if (type === 'faq' && (!Array.isArray(result.faqItems) || result.faqItems.length < 4)) return null;
-  if (type === 'note' && result.content === REQUIRED_OPENING_NOTE) result.noteStyle = 'info';
   if (type === 'image' && !result.imageUrl && !result.gridUrls) return null;
   if (type === 'table' && (!Array.isArray(result.tableData) || result.tableData.length === 0)) return null;
   if (type === 'heading' && !text(result.content)) return null;
   if (type === 'heading' && result.headingLevel === 'h3' && options.hasH3 === false) return null;
   if (type === 'heading' && ['h4', 'h5', 'h6'].includes(String(result.headingLevel)) && options.hasH4 === false) return null;
   if (type === 'paragraph' && !text(result.content)) return null;
+  if (type === 'heading' && result.headingLevel === 'h1') result.content = normalizeArticleTitle(result.content);
   if (type === 'blockquote') {
     const quote = text(result.content);
     if (!quote) return null;
@@ -364,25 +427,10 @@ function copyKnownFields(section: RecordValue, type: string, urls: Set<string>, 
   return result;
 }
 
-function requiredPlainText(value: unknown, urls: Set<string>, fallback: string): string {
-  return (sanitizePlainText(text(value) || '', urls) || fallback).slice(0, 180);
-}
-
 function firstSentence(value: unknown): string {
   const plain = String(value || '').replace(/<[^>]*>/g, ' ').replace(/&(?:nbsp|amp|lt|gt|quot);/g, ' ').replace(/\s+/g, ' ').trim();
   if (!plain) return '';
   return (plain.match(/^.{1,220}?(?:[.!?؟](?:\s|$)|$)/)?.[0] || plain.slice(0, 180)).trim();
-}
-
-function ensureInlineTag(value: string, tagName: 'b' | 'em' | 'mark'): string {
-  if (new RegExp(`<${tagName}(?:\\s|>)`, 'i').test(value)) return value;
-  let changed = false;
-  return value.replace(/<[^>]*>|[^<]+/g, (token) => {
-    if (changed || token.startsWith('<') || !token.trim()) return token;
-    const updated = token.replace(/(\S+(?:\s+\S+){0,2})/, `<${tagName}>$1</${tagName}>`);
-    if (updated !== token) changed = true;
-    return updated;
-  });
 }
 
 function ensureRequiredArticleStructure(
@@ -393,51 +441,85 @@ function ensureRequiredArticleStructure(
   urls: Set<string>,
 ): { title: string; metaDescription: string; sections: RecordValue[] } {
   const english = options.language === 'en';
-  const sections = sourceSections.filter((section) => section.type !== 'toc');
-  const title = requiredPlainText(titleValue || sections.find((section) => section.type === 'heading' && section.headingLevel === 'h1')?.content, urls, requiredPlainText(options.topic, urls, english ? 'Article guide' : 'مقال إرشادي'));
-  const metaDescription = requiredPlainText(descriptionValue || sections.find((section) => section.type === 'basics')?.metaDescription, urls, english ? `A concise guide to ${title} and its most important considerations.` : `دليل موجز يشرح ${title} ويوضح أهم النقاط المرتبطة به.`);
+  const sections = sourceSections.filter((section) => !(section.type === 'paragraph' && section.content === REQUIRED_POST_REFERENCE));
+  const title = normalizeArticleTitle(titleValue || sections.find((section) => section.type === 'heading' && section.headingLevel === 'h1')?.content || options.topic)
+    || (english ? 'Article guide' : 'مقال إرشادي');
+  const metaDescription = (sanitizePlainText(text(descriptionValue) || text(sections.find((section) => section.type === 'basics')?.metaDescription) || '', urls)
+    || (english ? `A concise guide to ${title} and its main aspects.` : `دليل موجز يوضح موضوع ${title} وأهم جوانبه.`)).slice(0, 180);
   const basics = sections.find((section) => section.type === 'basics') || { type: 'basics', basicsMode: 'all' };
   basics.metaDescription = metaDescription;
   const h1 = sections.find((section) => section.type === 'heading' && section.headingLevel === 'h1') || { type: 'heading', headingLevel: 'h1', content: title };
   h1.content = title;
-  const openingNote = sections.find((section) => section.type === 'note' && section.content === REQUIRED_OPENING_NOTE)
-    || { type: 'note', noteStyle: 'info', content: REQUIRED_OPENING_NOTE };
-  openingNote.noteStyle = 'info';
 
-  const firstH2Index = sections.findIndex((section) => section.type === 'heading' && section.headingLevel === 'h2'
-    && !/^(?:الأسئلة الشائعة|faq|خاتمة|conclusion)$/i.test(String(section.content || '').trim()));
-  const preface = firstH2Index >= 0 ? sections.slice(0, firstH2Index) : sections;
-  const introParagraphs = preface.filter((section) => section.type === 'paragraph' && section.content !== REQUIRED_POST_REFERENCE).slice(0, 2);
-  const introFallbacks = [
-    english ? `This article introduces ${title}, explains its central idea, and then examines the main aspects readers need to understand the subject clearly.` : `يتناول هذا المقال موضوع «${title}» بطريقة منظمة، فيبدأ بتوضيح الفكرة الأساسية ثم ينتقل إلى أهم جوانبها وما يحتاج القارئ إلى معرفته لفهمها.`,
-    english ? `Connecting the details to their context makes the topic easier to assess; the following sections present the key points while distinguishing general guidance from details that require specific verification.` : `يساعد ربط التفاصيل بسياقها على تكوين صورة أوضح عن الموضوع؛ لذلك تعرض الأقسام التالية النقاط الرئيسية بأسلوب عملي، مع تجنب التعميم فيما يحتاج إلى تحقق خاص.`,
+  const isFaqHeading = (section: RecordValue) => section.type === 'heading' && section.headingLevel === 'h2'
+    && /^(?:الأسئلة الشائعة|faq)$/i.test(String(section.content || '').trim());
+  const isConclusionHeading = (section: RecordValue) => section.type === 'heading' && section.headingLevel === 'h2'
+    && /^(?:خاتمة|الخاتمة|الخلاصة|conclusion)$/i.test(String(section.content || '').trim());
+  const firstH2Index = sections.findIndex((section) => section.type === 'heading' && section.headingLevel === 'h2' && !isFaqHeading(section) && !isConclusionHeading(section));
+  const prefaceEnd = firstH2Index >= 0 ? firstH2Index : sections.length;
+  const preface = sections.slice(0, prefaceEnd);
+  const introParagraphs = preface.filter((section) => section.type === 'paragraph' && !/class=["']pRef["']/i.test(String(section.content || ''))).slice(0, 3);
+  const additionalIntroParagraphs = preface.filter((section) => section.type === 'paragraph'
+    && !/class=["']pRef["']/i.test(String(section.content || '')) && !introParagraphs.includes(section));
+  const introFallbacks = english ? [
+    `This guide introduces ${title} and answers the main question a reader is likely to have about it.`,
+    `It then connects the central idea to the practical details that matter, distinguishing general explanation from points that depend on context.`,
+    `The sections below develop these aspects in order, with a concise conclusion and related questions to help readers decide what to explore next.`,
+  ] : [
+    `يقدّم هذا الدليل موضوع «${title}» ويجيب عن الفكرة الأساسية التي يحتاج القارئ إلى فهمها أولاً.`,
+    `ثم يربط المفهوم بجوانبه العملية، مع التمييز بين الشرح العام والتفاصيل التي تختلف باختلاف السياق أو الحالة.`,
+    `وتعرض الأقسام التالية المحاور بترتيب مترابط، قبل خلاصة عملية وأسئلة شائعة تساعد على استكمال الفهم.`,
   ];
-  while (introParagraphs.length < 2) {
+  while (introParagraphs.length < 3) {
     const index = introParagraphs.length;
     introParagraphs.push({ type: 'paragraph', paragraphStyle: index === 0 ? 'dropcap' : 'normal', content: introFallbacks[index] });
   }
   introParagraphs[0].paragraphStyle = 'dropcap';
   introParagraphs[1].paragraphStyle = 'normal';
-  const extras = preface.filter((section) => section.type !== 'basics'
+  introParagraphs[2].paragraphStyle = 'normal';
+  const prefaceExtras = preface.filter((section) => section !== basics && section !== h1
     && !(section.type === 'heading' && section.headingLevel === 'h1')
-    && !(section.type === 'note' && section.content === REQUIRED_OPENING_NOTE)
-    && !(section.type === 'paragraph' && section.content !== REQUIRED_POST_REFERENCE));
-  const start: RecordValue[] = [basics, h1, openingNote, ...introParagraphs];
-  const keyPoints = extras.filter((section) => section.type === 'keyPoints');
-  const otherExtras = extras.filter((section) => section.type !== 'keyPoints' && section.type !== 'faq');
-  start.push(...keyPoints, ...otherExtras);
+    && section.type !== 'paragraph'
+    && !(section.type === 'paragraph' && /class=["']pRef["']/i.test(String(section.content || ''))));
+  const start: RecordValue[] = [basics, h1, ...introParagraphs, ...prefaceExtras];
 
-  let body = firstH2Index >= 0 ? sections.slice(firstH2Index) : [];
-  body = body.filter((section) => section.type !== 'basics' && section.type !== 'faq'
-    && !(section.type === 'heading' && (section.headingLevel === 'h1'
-      || /^(?:الأسئلة الشائعة|faq|خاتمة|conclusion)$/i.test(String(section.content || '').trim())))
-    && !(section.type === 'paragraph' && (section.content === REQUIRED_POST_REFERENCE || /class=["']pRef["']/.test(String(section.content || '')))));
+  const faqHeadingIndex = sections.findIndex(isFaqHeading);
+  const faqBlockIndices = sections.map((section, index) => section.type === 'faq' ? index : -1).filter((index) => index >= 0);
+  const conclusionHeadingIndex = sections.findIndex(isConclusionHeading);
+  const firstFaqIndex = faqHeadingIndex >= 0 ? faqHeadingIndex : (faqBlockIndices[0] ?? -1);
+  const bodyStart = firstH2Index >= 0 ? firstH2Index : sections.findIndex((section) => section.type === 'heading' && section.headingLevel === 'h2');
+  const bodyEndCandidates = [firstFaqIndex, conclusionHeadingIndex].filter((index) => index >= 0 && (bodyStart < 0 || index > bodyStart));
+  const bodyEnd = bodyEndCandidates.length ? Math.min(...bodyEndCandidates) : sections.length;
+  let body = bodyStart >= 0 ? sections.slice(bodyStart, bodyEnd) : [];
+  body = body.filter((section) => section !== basics && section !== h1 && section.type !== 'faq'
+    && !(section.type === 'heading' && (section.headingLevel === 'h1' || isFaqHeading(section) || isConclusionHeading(section)))
+    && !(section.type === 'paragraph' && /class=["']pRef["']/i.test(String(section.content || ''))));
   if (!body.some((section) => section.type === 'heading' && section.headingLevel === 'h2')) {
-    body.unshift({ type: 'heading', headingLevel: 'h2', content: english ? `Overview of ${title}` : `نظرة عامة حول ${title}` }, {
-      type: 'paragraph', paragraphStyle: 'normal', content: english ? `This section outlines the central idea of ${title} and leaves details that require additional evidence tied to appropriate sources.` : `يعرض هذا القسم الفكرة الأساسية المرتبطة بموضوع ${title}، مع إبقاء التفاصيل التي تحتاج إلى معلومات إضافية مرتبطة بمصادرها المناسبة.`
-    });
+    body = [
+      { type: 'heading', headingLevel: 'h2', content: english ? `Understanding ${title}` : `فهم ${title}` },
+      { type: 'paragraph', paragraphStyle: 'normal', content: english ? `This section establishes the context for ${title}; use the later details that best match the reader's question.` : `يمهّد هذا القسم لفهم موضوع ${title}، ثم يمكن متابعة التفاصيل الأقرب إلى حاجة القارئ وسؤاله.` },
+      ...body,
+    ];
+  }
+  if (additionalIntroParagraphs.length) {
+    const firstBodyHeading = body.findIndex((section) => section.type === 'heading' && section.headingLevel === 'h2');
+    body.splice(firstBodyHeading + 1, 0, ...additionalIntroParagraphs);
   }
 
+  const firstFaqBlockIndex = faqBlockIndices[0] ?? -1;
+  const faqEnd = conclusionHeadingIndex >= 0 ? conclusionHeadingIndex : sections.length;
+  const faqRegionStart = firstFaqIndex >= 0 ? firstFaqIndex : -1;
+  const faqRegion = faqRegionStart >= 0 ? sections.slice(faqRegionStart, faqEnd) : [];
+  const faqIntro = faqHeadingIndex >= 0
+    ? sections.slice(faqHeadingIndex + 1, firstFaqBlockIndex >= 0 ? firstFaqBlockIndex : faqEnd).find((section) => section.type === 'paragraph')
+    : undefined;
+  const faqOutro = firstFaqBlockIndex >= 0
+    ? sections.slice(firstFaqBlockIndex + 1, faqEnd).find((section) => section.type === 'paragraph')
+    : undefined;
+  const faqItems = faqBlockIndices.flatMap((index) => Array.isArray(sections[index].faqItems) ? sections[index].faqItems as RecordValue[] : []).slice(0, 5);
+  const faqHeading: RecordValue = { type: 'heading', headingLevel: 'h2', content: english ? 'FAQ' : 'الأسئلة الشائعة' };
+  const faqLeadText = english ? `These questions address common points readers may still have about ${title}.` : `تتناول الأسئلة التالية استفسارات مرتبطة بموضوع ${title}، وتكمل المحاور التي عرضها المقال.`;
+  const faqTailText = english ? 'Use the answers with the relevant section above, and check an authoritative source when a detail depends on context or may change.' : 'تتكامل هذه الإجابات مع الشرح السابق؛ ارجع إلى القسم الأقرب لسؤالك، وتحقق من المصدر الأولي إذا كانت التفاصيل مرتبطة بسياق متغير.';
   const groups: Array<{ heading: RecordValue; children: RecordValue[] }> = [];
   let leading: RecordValue[] = [];
   for (const section of body) {
@@ -445,116 +527,61 @@ function ensureRequiredArticleStructure(
     else if (groups.length) groups[groups.length - 1].children.push(section);
     else leading.push(section);
   }
-  if (leading.length) groups[0].children.unshift(...leading);
-
-  const allBody = groups.flatMap((group) => [group.heading, ...group.children]);
-  const faqExisting = sourceSections.find((section) => section.type === 'faq');
-  const faqItems = Array.isArray(faqExisting?.faqItems) ? faqExisting.faqItems.slice(0, 5) as RecordValue[] : [];
-  const leadSummary = firstSentence(groups[0]?.children.find((section) => section.type === 'paragraph')?.content) || (english ? `The article outlines the main points about ${title}.` : `يعرض المقال أهم ما يتصل بموضوع ${title}.`);
-  const faqFallbacks = [
-    { question: english ? `What is ${title}?` : `ما المقصود بـ «${title}»؟`, answer: english ? `${leadSummary} Details vary by context, so consult an authoritative source when you need current or specialized information.` : `${leadSummary} وتختلف التفاصيل بحسب السياق، لذا يُستحسن الرجوع إلى المرجع الرسمي عند الحاجة إلى معلومة تخصصية أو محدثة.` },
-    { question: english ? `How can I start learning about ${title}?` : `كيف أبدأ بفهم ${title}؟`, answer: english ? `Begin by identifying the question or goal you have, then review the sections that address it. Compare the information with your context before applying a recommendation.` : `ابدأ بتحديد السؤال أو الهدف الذي تبحث عنه، ثم راجع الأقسام المرتبطة به في المقال. قارن المعلومات بسياقك قبل تطبيق أي توصية.` },
-    { question: english ? `What should I consider when evaluating ${title}?` : `ما أهم ما ينبغي الانتباه إليه عند تناول ${title}؟`, answer: english ? `Separate claims supported by reliable sources from general conclusions, and verify details that may change over time or vary by situation.` : `ميّز بين الحقائق الواردة في مصدر موثوق والاستنتاجات العامة، وتحقق من التفاصيل التي قد تتغير بمرور الوقت أو باختلاف الحالة.` },
-    { question: english ? `When should I verify information about ${title}?` : `متى أحتاج إلى التحقق من معلومات ${title}؟`, answer: english ? `Verify information whenever a decision depends on a date, version, price, or changing requirement. Prefer a primary or official source and avoid relying on outdated information for important decisions.` : `تحقق منها كلما ارتبط القرار بتاريخ أو إصدار أو سعر أو شرط متغير. استخدم مصدراً أولياً أو رسمياً، ولا تعتمد على معلومة قديمة عند اتخاذ قرار مهم.` },
-  ];
-  while (faqItems.length < 4) faqItems.push(faqFallbacks[faqItems.length]);
+  if (groups.length && leading.length) groups[0].children.unshift(...leading);
+  const fallbackQuestionTemplates = english
+    ? [`What should readers understand first about ${title}?`, `Which details about ${title} depend on context?`, `How can readers apply the ideas in this article about ${title}?`, `Where should readers verify changing information about ${title}?`]
+    : [`ما الفكرة الأساسية التي ينبغي فهمها عن «${title}»؟`, `ما التفاصيل التي قد تختلف بحسب سياق «${title}»؟`, `كيف يمكن الاستفادة من الأفكار الواردة عن «${title}»؟`, `متى ينبغي التحقق من المعلومات المتعلقة بـ«${title}»؟`];
+  const fallbackAnswers = groups.map((group) => firstSentence(group.children.find((section) => section.type === 'paragraph')?.content)).filter(Boolean);
+  while (faqItems.length < 4) {
+    const index = faqItems.length;
+    const answer = fallbackAnswers[index % Math.max(1, fallbackAnswers.length)]
+      || (english ? `The answer depends on the reader's goal and the context described in the relevant section about ${title}.` : `تعتمد الإجابة على هدف القارئ والسياق الموضح في القسم المرتبط بموضوع ${title}.`);
+    faqItems.push({ question: fallbackQuestionTemplates[index], answer });
+  }
   const faq: RecordValue = { type: 'faq', faqItems };
+  const faqExtras = faqRegion.filter((section) => section.type !== 'faq'
+    && !(section.type === 'heading' && isFaqHeading(section))
+    && section !== faqIntro && section !== faqOutro);
 
-  const conclusionHeading = sourceSections.find((section) => section.type === 'heading' && section.headingLevel === 'h2'
-    && /^(?:خاتمة|conclusion)$/i.test(String(section.content || '').trim()));
-  const conclusionStart = conclusionHeading ? sourceSections.indexOf(conclusionHeading) : -1;
-  const existingConclusionParagraph = conclusionStart >= 0
-    ? sourceSections.slice(conclusionStart + 1).find((section) => section.type === 'paragraph' && !/class=["']pRef["']/.test(String(section.content || '')) && !/class=["']note["']/.test(String(section.content || '')))
-    : undefined;
-  const conclusionText = existingConclusionParagraph?.content || (english
-    ? `In summary, understanding ${title} in context helps readers form a clearer view and choose suitable next steps. Verify details with authoritative sources whenever accuracy or current information matters.`
-    : `في النهاية، يساعد فهم ${title} من خلال جوانبه الأساسية على تكوين رؤية أكثر وضوحاً واتخاذ خطوات مناسبة للسياق. راجع التفاصيل ذات الصلة، واستند إلى مصادر موثوقة عندما يتطلب الأمر معلومات دقيقة أو حديثة.`);
-  const conclusionNote = sourceSections.find((section) => section.type === 'paragraph' && /class=["']note["']/.test(String(section.content || '')))
-    || { type: 'paragraph', paragraphStyle: 'normal', content: english ? `<p class='note'><b>Note!</b><br/>Check that the details are relevant to your situation before relying on them.</p>` : `<p class='note'><b>ملاحظة!</b><br/>تحقق من ملاءمة المعلومات والتفاصيل لموضوعك قبل الاعتماد عليها.</p>` };
-
-  let hasH3 = allBody.some((section) => section.type === 'heading' && section.headingLevel === 'h3');
-  let hasList = allBody.some((section) => section.type === 'list');
-  let hasSteps = allBody.some((section) => section.type === 'steps');
-  let hasBlur = allBody.some((section) => section.type === 'spoiler' && section.accordionType === 'blur');
-  const processedGroups = groups.map((group, index) => {
-    let children = group.children.filter((section) => !['accordion', 'accordionGroup'].includes(String(section.type)));
-    if (!children.some((section) => section.type === 'paragraph')) {
-      children.unshift({ type: 'paragraph', paragraphStyle: 'normal', content: english ? `This section focuses on ${requiredPlainText(group.heading.content, urls, title)} and places its details within the broader context of the article.` : `يركز هذا القسم على ${requiredPlainText(group.heading.content, urls, title)}، وتُقرأ تفاصيله ضمن سياق الموضوع وما يقدمه من معلومات.` });
-    }
-    const mainParagraph = children.find((section) => section.type === 'paragraph');
-    if (!hasH3) {
-      const h3Title = `تفاصيل ${requiredPlainText(group.heading.content, urls, title)}`;
-      children.unshift({ type: 'heading', headingLevel: 'h3', content: h3Title });
-      hasH3 = true;
-    }
-    if (mainParagraph && index === 0) {
-      let formatted = String(mainParagraph.content || '');
-      formatted = ensureInlineTag(formatted, 'b');
-      formatted = ensureInlineTag(formatted, 'em');
-      formatted = ensureInlineTag(formatted, 'mark');
-      mainParagraph.content = formatted;
-    }
-    if (!children.some((section) => section.type === 'note' || section.type === 'alert')) {
-      children.push(index % 2 === 0
-        ? { type: 'note', noteStyle: 'info', noteTitle: english ? 'Context' : 'معلومة', content: english ? 'Interpret this point in context and verify its details before applying it to other cases.' : 'اربط هذه النقطة بسياق الموضوع، وراجع تفاصيلها قبل تعميمها على حالات أخرى.' }
-        : { type: 'alert', alertStyle: 'tip', alertTitle: english ? 'Tip' : 'نصيحة', content: english ? 'Apply this idea only where it fits the situation discussed in this section.' : 'استفد من هذه الفكرة بما يلائم الحالة التي يناقشها القسم.' });
-    }
-    if (!children.some((section) => section.type === 'blockquote')) {
-      const quote = firstSentence(mainParagraph?.content) || requiredPlainText(group.heading.content, urls, title);
-      children.push({ type: 'blockquote', quoteStyle: 's2', content: quote });
-    } else {
-      const quote = children.find((section) => section.type === 'blockquote')!;
-      quote.quoteStyle = 's2';
-      delete quote.quoteAuthor;
-    }
-    if (!hasList && index === 0) {
-      children.push({ type: 'list', listStyle: 's1', listItems: [
-        english ? `Identify the main idea in “${requiredPlainText(group.heading.content, urls, title)}.”` : `حدد الفكرة التي يعالجها قسم «${requiredPlainText(group.heading.content, urls, title)}».`,
-        english ? 'Review the available information and note what needs further verification.' : 'راجع المعلومات المتاحة وحدد ما يحتاج إلى تحقق إضافي.',
-        english ? 'Connect the result to the article’s goal and the reader’s context.' : 'اربط النتيجة بهدف المقال وسياق القارئ.'
-      ] });
-      hasList = true;
-    }
-    if (!hasSteps && index === 0) {
-      const steps: RecordValue = { type: 'steps', steps: [
-        `حدد الهدف المرتبط بموضوع «${requiredPlainText(group.heading.content, urls, title)}».`,
-        'راجع الخطوات أو المعلومات ذات الصلة وتأكد من ملاءمتها للسياق.',
-        'طبّق ما يناسب الحالة، ثم راجع النتيجة قبل تعميمها.'
-      ] };
-      const indentIndex = children.findIndex((section) => section.type === 'paragraph' && section.paragraphStyle === 'indent');
-      const lastParagraphIndex = children.map((section) => section.type).lastIndexOf('paragraph');
-      children.splice(indentIndex >= 0 ? indentIndex + 1 : lastParagraphIndex + 1, 0, steps);
-      hasSteps = true;
-    }
-    if (!hasBlur && index === 0) {
-      children.push({ type: 'spoiler', accordionType: 'blur', spoilerBlurText: english ? 'Additional context: review this idea before applying it.' : 'معلومة إضافية: راجع سياق هذه الفكرة قبل تطبيقها.' });
-      hasBlur = true;
-    }
-    const accordion = group.children.find((section) => section.type === 'accordion') || {
-      type: 'accordion', summary: english ? `More about ${requiredPlainText(group.heading.content, urls, title)}` : `تفصيل إضافي: ${requiredPlainText(group.heading.content, urls, title)}`,
-      content: english ? 'This note connects the section to the rest of the article without introducing a separate unsupported claim.' : 'هذه المعلومة التوضيحية تساعد على ربط القسم ببقية المقال، ولا تضيف ادعاءً مستقلاً عن محتواه.'
-    };
-    accordion.type = 'accordion';
-    accordion.accordionType = accordion.accordionType === 'ac alt' ? 'ac alt' : 'ac';
-    if (!text(accordion.summary)) accordion.summary = english ? `Related detail: ${requiredPlainText(group.heading.content, urls, title)}` : `معلومة مرتبطة بـ ${requiredPlainText(group.heading.content, urls, title)}`;
-    if (!text(accordion.content)) accordion.content = english ? 'Review this section and its context when applying the information.' : 'راجع سياق هذا القسم والنقاط الواردة فيه عند تطبيق المعلومات.';
-    return [group.heading, ...children, accordion];
-  });
-
-  const reference = { type: 'paragraph', paragraphStyle: 'normal', content: REQUIRED_POST_REFERENCE };
+  const conclusionHeadingSource = conclusionHeadingIndex >= 0 ? sections[conclusionHeadingIndex] : undefined;
+  const conclusionHeading: RecordValue = { type: 'heading', headingLevel: 'h2', content: english ? 'Conclusion' : 'خاتمة' };
+  if (conclusionHeadingSource) conclusionHeading.content = conclusionHeadingSource.content;
+  const conclusionStart = conclusionHeadingIndex >= 0 ? conclusionHeadingIndex + 1 : faqEnd;
+  const referenceIndex = sections.findIndex((section) => section.type === 'paragraph' && (section.content === REQUIRED_POST_REFERENCE || /class=["']pRef["']/i.test(String(section.content || ''))));
+  const conclusionEnd = referenceIndex >= 0 && referenceIndex >= conclusionStart ? referenceIndex : sections.length;
+  const conclusionContent = sections.slice(conclusionStart, conclusionEnd).filter((section) => section.type !== 'faq'
+    && !(section.type === 'heading' && (section.headingLevel === 'h1' || section.headingLevel === 'h2'))
+    && !(section.type === 'paragraph' && /class=["']pRef["']/i.test(String(section.content || ''))));
+  const conclusionParagraphs = conclusionContent.filter((section) => section.type === 'paragraph' && !/class=["']note\b/i.test(String(section.content || '')));
+  const conclusionFallbacks = english ? [
+    `In summary, the article has connected the main aspects of ${title} to the reader's question and context.`,
+    'A useful next step is to verify any situation-specific or changing detail against a primary source before acting on it.',
+  ] : [
+    `في المحصلة، ربط المقال الجوانب الأساسية لموضوع ${title} بحاجة القارئ والسياق الذي ينطبق عليه.`,
+    'والخطوة العملية هي مراجعة ما يتغير باختلاف الحالة من مصدر أولي موثوق قبل اتخاذ قرار أو تعميم النتيجة.',
+  ];
+  while (conclusionParagraphs.length < 2) {
+    const index = conclusionParagraphs.length;
+    const paragraph = { type: 'paragraph', paragraphStyle: 'normal', content: conclusionFallbacks[index] };
+    conclusionParagraphs.push(paragraph);
+    conclusionContent.push(paragraph);
+  }
+  const reference = referenceIndex >= 0 ? sections[referenceIndex] : { type: 'paragraph', paragraphStyle: 'normal', content: REQUIRED_POST_REFERENCE };
+  const postConclusionExtras = referenceIndex >= 0 ? sections.slice(referenceIndex + 1).filter((section) => section.type !== 'paragraph' || section.content !== REQUIRED_POST_REFERENCE) : [];
   return {
     title,
     metaDescription,
     sections: [
       ...start,
-      ...processedGroups.flat(),
-      { type: 'heading', headingLevel: 'h2', content: options.language === 'en' ? 'FAQ' : 'الأسئلة الشائعة' },
-      { type: 'paragraph', paragraphStyle: 'normal', content: english ? `The following answers address common questions about ${title} and clarify what to consider in different situations.` : `فيما يلي إجابات موجزة عن أسئلة شائعة حول ${title}، تساعد على توضيح الفكرة وتحديد ما ينبغي مراجعته بحسب الحالة.` },
+      ...body,
+      ...faqExtras.filter((section) => section.type !== 'heading' || !isConclusionHeading(section)),
+      faqHeading,
+      faqIntro || { type: 'paragraph', paragraphStyle: 'normal', content: faqLeadText },
       faq,
-      { type: 'paragraph', paragraphStyle: 'normal', content: english ? 'These answers complement the earlier explanation; revisit the relevant section and consult primary sources when needed.' : 'تتكامل هذه الإجابات مع الشرح السابق؛ ارجع إلى القسم الأقرب لسؤالك، وتحقق من المصادر الأولية عندما تتطلب المسألة ذلك.' },
-      { type: 'heading', headingLevel: 'h2', content: options.language === 'en' ? 'Conclusion' : 'خاتمة' },
-      { type: 'paragraph', paragraphStyle: 'normal', content: sanitizeInlineHtml(String(conclusionText), urls) },
-      conclusionNote,
+      faqOutro || { type: 'paragraph', paragraphStyle: 'normal', content: faqTailText },
+      conclusionHeading,
+      ...conclusionContent,
+      ...postConclusionExtras,
       reference,
     ],
   };
@@ -578,19 +605,7 @@ const SECTION_TYPE_ALIASES: Record<string, string> = {
 /** Strip unrequested or unsupported article blocks after any provider returns JSON. */
 export function normalizeArticleSections(data: unknown, options: ArticleSectionPolicyOptions = {}): NormalizedArticleOutput | null {
   if (!isRecord(data) || !Array.isArray(data.sections)) return null;
-  const effectiveOptions: ArticleSectionPolicyOptions = options.enforceRequiredStructure ? {
-    ...options,
-    hasH3: true,
-    hasLists: true,
-    hasInstructions: true,
-    hasQuotes: true,
-    hasNotes: true,
-    hasAlerts: true,
-    hasBlur: true,
-    hasMark: true,
-    hasAccordionVariants: true,
-    hasCode: true,
-  } : options;
+  const effectiveOptions: ArticleSectionPolicyOptions = options;
   const urls = userUrls(options);
   const allowed = allowedSectionTypes(effectiveOptions, urls);
   const sections = data.sections.flatMap((candidate) => {
@@ -602,12 +617,11 @@ export function normalizeArticleSections(data: unknown, options: ArticleSectionP
     if (!type) return [];
     const normalized: RecordValue = { ...candidate, type };
     if (type === 'heading' && !normalized.headingLevel && /^h[1-6]$/.test(rawType)) normalized.headingLevel = rawType;
-    const isRequiredOpeningNote = type === 'note' && normalized.content === REQUIRED_OPENING_NOTE;
-    if (!allowed.has(type) && !isRequiredOpeningNote) return [];
+    if (!allowed.has(type)) return [];
     const section = copyKnownFields(normalized, type, urls, effectiveOptions);
     return section ? [section] : [];
   });
-  let title = text(data.title) || '';
+  let title = normalizeArticleTitle(data.title || sections.find((section) => section.type === 'heading' && section.headingLevel === 'h1')?.content) || '';
   let metaDescription = text(data.metaDescription) || sections.find((section) => section.type === 'basics')?.metaDescription as string || '';
   let outputSections = sections;
   if (options.enforceRequiredStructure) {

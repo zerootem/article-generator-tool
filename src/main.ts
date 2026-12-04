@@ -1,6 +1,6 @@
 import { adjustRangesAfterEdit, findActiveRange, type EditorRange } from './editor/ranges';
 import { workerAI } from './ai/worker-client';
-import { normalizeArticleSections } from './ai/article-section-policy';
+import { normalizeArticleSections, normalizeArticleTitle } from './ai/article-section-policy';
 import { analyzeArticleHtml, analyzeArticleSections } from './ai/article-output';
 import './prompts/index.js';
 import { installArticleAssistant } from './ai/article-assistant';
@@ -60,6 +60,7 @@ declare global {
     };
     modweebPrompts?: Record<string, unknown>;
     modweebNormalizeArticleSections?: typeof normalizeArticleSections;
+    modweebNormalizeArticleTitle?: typeof normalizeArticleTitle;
     modweebAnalyzeArticleHtml?: typeof analyzeArticleHtml;
     modweebAnalyzeArticleSections?: typeof analyzeArticleSections;
   }
@@ -74,6 +75,7 @@ window.ModweebEditorRanges = {
 window.modweebWorkerAI = workerAI;
 (window as any).modweebAI?.refreshModeUI?.();
 window.modweebNormalizeArticleSections = normalizeArticleSections;
+window.modweebNormalizeArticleTitle = normalizeArticleTitle;
 window.modweebAnalyzeArticleHtml = analyzeArticleHtml;
 window.modweebAnalyzeArticleSections = analyzeArticleSections;
 
@@ -173,6 +175,8 @@ document.getElementById('aiWorkerStatusButton')?.addEventListener('click', async
   const modelSelect = document.getElementById('aiWorkerModelSelect') as HTMLSelectElement | null;
   const saveButton = document.getElementById('aiWorkerSaveModelButton') as HTMLButtonElement | null;
   if (!status || !button) return;
+  (window.modweebWorkerAI as any).providerReady = false;
+  (window as any).modweebAI?.refreshModeUI?.();
   if (!workerAI.configured) {
     status.textContent = 'غير مضبوط — لم يُحدد عنوان Worker عبر VITE_WORKER_URL.';
     return;
@@ -193,6 +197,9 @@ document.getElementById('aiWorkerStatusButton')?.addEventListener('click', async
       allowedModels?: string[];
       currentModel?: string;
     };
+    (window.modweebWorkerAI as any).providerReady = result.authenticated === true
+      && result.providerConfigured === true;
+    (window as any).modweebAI?.refreshModeUI?.();
     updateProviderVaultStatus(result.providerVaultConfigured === true, result.providerKeys || {});
     if (modelSelect && Array.isArray(result.allowedModels)) {
       modelSelect.replaceChildren();
@@ -235,9 +242,13 @@ document.getElementById('aiWorkerStatusButton')?.addEventListener('click', async
     };
     const activeMode = selectedMode?.value || '';
     const modeName = modeLabels[activeMode] || 'غير محدد';
+    const vaultProviderReady = result.providerVaultConfigured === true
+      && Object.values(result.providerKeys || {}).some((available) => available === true);
     const providerStatus = result.providerConfigured
       ? 'مزود API العام مهيأ'
-      : 'مزود API العام غير مهيأ (لا يلزم لـManus Lite)';
+      : vaultProviderReady
+        ? 'مفتاح مزود محفوظ في خزنة Cloudflare لمسار المزوّد المباشر'
+        : 'لا يوجد مزود API مهيأ في Worker (لا يلزم لـManus Lite)';
     const apiModelStatus = result.modelConfigured && result.currentModel
       ? `نموذج API العام: ${result.currentModel} (ليس نموذج Manus)`
       : 'نموذج API العام غير محدد';

@@ -2496,7 +2496,7 @@ hintR.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12h13"/><path d="m13 7 5
     if (saved === 'puter') return 'puter';
     if (saved === 'manus' && window.modweebWorkerAI && window.modweebWorkerAI.configured
       && window.modweebWorkerAI.manusConfigured !== false) return 'manus';
-    if (saved === 'worker' && window.modweebWorkerAI && window.modweebWorkerAI.configured) return 'worker';
+    if (saved === 'worker' && window.modweebWorkerAI && window.modweebWorkerAI.configured && window.modweebWorkerAI.providerReady === true) return 'worker';
     return 'cloud';
   }
   function setGenerationMode(mode){
@@ -2504,7 +2504,7 @@ hintR.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12h13"/><path d="m13 7 5
     if (mode === 'puter') safeMode = 'puter';
     else if (mode === 'manus' && window.modweebWorkerAI && window.modweebWorkerAI.configured
       && window.modweebWorkerAI.manusConfigured !== false) safeMode = 'manus';
-    else if (mode === 'worker' && window.modweebWorkerAI && window.modweebWorkerAI.configured) safeMode = 'worker';
+    else if (mode === 'worker' && window.modweebWorkerAI && window.modweebWorkerAI.configured && window.modweebWorkerAI.providerReady === true) safeMode = 'worker';
     localStorage.setItem(GENERATION_MODE_KEY, safeMode);
     const selector = document.getElementById('aiGenerationMode');
     if (selector && selector.value !== safeMode) selector.value = safeMode;
@@ -2529,7 +2529,7 @@ hintR.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12h13"/><path d="m13 7 5
     const manusHelp = document.getElementById('aiManusHelp');
     const providerModelField = document.querySelector('#aiagentProvider .aiagent-model-field');
     if (workerOption) {
-      workerOption.disabled = !(window.modweebWorkerAI && window.modweebWorkerAI.configured);
+      workerOption.disabled = !(window.modweebWorkerAI && window.modweebWorkerAI.configured && window.modweebWorkerAI.providerReady === true);
       workerOption.textContent = workerOption.disabled ? 'API عام عبر Worker — غير مضبوط' : 'API عام عبر Worker — جاهز';
     }
     if (manusOption) {
@@ -3763,72 +3763,58 @@ renderActiveProviderSelect();  // ← جديد: تحديث القائمة (لأ�
   // ============ اختبار الاتصال ============
   async function testProvider(){
     const input = document.getElementById('aiagentKeyInput');
-    if (!input) return;
-    const remoteKey = await hasWorkerProviderKey(currentProvider, true);
-    let key = input.value.trim();
-    if (!remoteKey && !key && state.keys[currentProvider]){
-      key = await decryptText(state.keys[currentProvider]);
-    }
-    if (!remoteKey && !key){
-      setStatus(' لا يوجد مفتاح للاختبار', 'err');
-      return;
-    }
-    setStatus('جاري اختبار الاتصال..', 'loading');
+    const button = document.getElementById('aiagentTestBtn');
+    if (!input) { setStatus('تعذر العثور على حقل المفتاح.', 'err'); return; }
+    if (button) button.disabled = true;
+    setStatus('جارٍ اختبار صلاحية المفتاح دون توليد محتوى…', 'loading');
+    let controller, timer;
     try{
-      let ok = false, errMsg = '';
-      if (remoteKey){
-        const models = await window.modweebWorkerAI.providerModels(currentProvider);
-        ok = models.length > 0;
-        errMsg = ok ? `اتصال آمن ناجح — ${models.length} نموذج متاح` : 'تعذر جلب النماذج من المزود عبر الخادم الآمن';
-      } else if (currentProvider === 'openai'){
-        const r = await fetch('https://api.openai.com/v1/models', {
-          headers: { 'Authorization': 'Bearer ' + key }
-        });
-        ok = r.ok; if(!ok) errMsg = 'HTTP ' + r.status;
-      } else if (currentProvider === 'gemini'){
-        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(key));
-        ok = r.ok; if(!ok) errMsg = 'HTTP ' + r.status;
-      } else if (currentProvider === 'claude'){
-        const r = await fetch('https://api.anthropic.com/v1/messages', {
-          method: 'POST',
-          headers: {
-            'x-api-key': key,
-            'anthropic-version': '2023-06-01',
-            'content-type': 'application/json',
-            'anthropic-dangerous-direct-browser-access': 'true'
-          },
-          body: JSON.stringify({
-            model: 'claude-3-5-haiku-20241022',
-            max_tokens: 1,
-            messages: [{ role: 'user', content: 'hi' }]
-          })
-        });
-        ok = r.ok; if(!ok) errMsg = 'HTTP ' + r.status;
-      } else if (currentProvider === 'openrouter'){
-        const r = await fetch('https://openrouter.ai/api/v1/auth/key', {
-          headers: { 'Authorization': 'Bearer ' + key }
-        });
-        ok = r.ok; if(!ok) errMsg = 'HTTP ' + r.status;
-      } else if (currentProvider === 'groq'){
-        const r = await fetch('https://api.groq.com/openai/v1/models', {
-          headers: { 'Authorization': 'Bearer ' + key }
-        });
-        ok = r.ok; if(!ok) errMsg = 'HTTP ' + r.status;
-      } else if (currentProvider === 'mistral'){
-        const r = await fetch('https://api.mistral.ai/v1/models', {
-          headers: { 'Authorization': 'Bearer ' + key }
-        });
-        ok = r.ok; if(!ok) errMsg = 'HTTP ' + r.status;
-      } else if (currentProvider === 'deepseek'){
-        const r = await fetch('https://api.deepseek.com/models', {
-          headers: { 'Authorization': 'Bearer ' + key }
-        });
-        ok = r.ok; if(!ok) errMsg = 'HTTP ' + r.status;
+      let key = String(input.value || '').trim();
+      let remoteKey = false;
+      if (!key) {
+        remoteKey = await hasWorkerProviderKey(currentProvider, true);
+        if (!remoteKey && state.keys[currentProvider]) key = await decryptText(state.keys[currentProvider]);
       }
-      if (ok) setStatus(remoteKey ? ` ${errMsg}` : ' الاتصال ناجح , المفتاح صالح', 'ok');
-      else setStatus(' فشل الاتصال: ' + errMsg, 'err');
-    }catch(e){
-      setStatus(' تعذّر الاتصال: ' + (e.message || 'CORS أو شبكة'), 'err');
+      if (!key && !remoteKey) {
+        setStatus('لا يوجد مفتاح محفوظ لهذا المزود. أدخل مفتاحاً أو انقله إلى خزنة Cloudflare أولاً.', 'err');
+        return;
+      }
+      if (remoteKey) {
+        const client = window.modweebWorkerAI;
+        if (!client || !client.configured || typeof client.providerModels !== 'function') throw new Error('خادم Cloudflare غير متاح لاختبار المفتاح المحفوظ.');
+        const models = await client.providerModels(currentProvider);
+        if (!models.length) throw new Error('لم يُرجع المزود نماذج قابلة للاستخدام؛ تحقق من المفتاح والصلاحيات.');
+        setStatus(`الاتصال ناجح عبر خزنة Cloudflare؛ ${models.length} نموذج متاح. لم يتم توليد محتوى.`, 'ok');
+        return;
+      }
+      const headers = currentProvider === 'gemini'
+        ? { 'x-goog-api-key': key }
+        : currentProvider === 'claude'
+          ? { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }
+          : { 'Authorization': 'Bearer ' + key };
+      const urls = {
+        openai: 'https://api.openai.com/v1/models',
+        gemini: 'https://generativelanguage.googleapis.com/v1beta/models',
+        claude: 'https://api.anthropic.com/v1/models?limit=1',
+        openrouter: 'https://openrouter.ai/api/v1/auth/key',
+        groq: 'https://api.groq.com/openai/v1/models',
+        mistral: 'https://api.mistral.ai/v1/models',
+        deepseek: 'https://api.deepseek.com/models'
+      };
+      if (!urls[currentProvider]) throw new Error('المزوّد غير مدعوم في اختبار الاتصال.');
+      controller = new AbortController();
+      timer = setTimeout(() => controller.abort(), 15000);
+      const response = await fetch(urls[currentProvider], { method: 'GET', headers, signal: controller.signal });
+      if (!response.ok) throw new Error(`رفض المزود الاتصال (HTTP ${response.status}).`);
+      setStatus('الاتصال ناجح؛ المفتاح صالح ولم يتم توليد محتوى.', 'ok');
+    } catch(error){
+      const message = error && error.name === 'AbortError'
+        ? 'انتهت مهلة الاتصال؛ تحقق من الشبكة أو أعد المحاولة.'
+        : (error && error.message ? error.message : 'تعذر الاتصال؛ تحقق من CORS أو إعداد المزود.');
+      setStatus('فشل اختبار الاتصال: ' + message, 'err');
+    } finally {
+      if (timer) clearTimeout(timer);
+      if (button) button.disabled = false;
     }
   }
 

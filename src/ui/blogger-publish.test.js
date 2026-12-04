@@ -8,8 +8,10 @@ const integrations = readFileSync(new URL('../../public/assets/js/legacy/20-edit
 function getPayloadBuilder(){
   const start = core.indexOf('function buildBloggerPostPayload(');
   const end = core.indexOf('\nasync function publishToBlogger', start);
-  const context = {};
-  runInNewContext(core.slice(start, end) + '\nglobalThis.buildPayload = buildBloggerPostPayload;', context);
+  const cleanerStart = core.indexOf('function modweebCleanArticleTitle(');
+  const cleanerEnd = core.indexOf('\n\n/*', cleanerStart);
+  const context = { window: {} };
+  runInNewContext(core.slice(cleanerStart, cleanerEnd) + '\n' + core.slice(start, end) + '\nglobalThis.buildPayload = buildBloggerPostPayload;', context);
   return input => JSON.parse(JSON.stringify(context.buildPayload(input)));
 }
 
@@ -105,7 +107,9 @@ async function runConcurrentPublish(){
   };
   const start = core.indexOf('async function publishToBlogger(retry, internalState){');
   const end = core.indexOf('\n/* تحديث تلقائي لعدادات SEO', start);
-  runInNewContext(core.slice(start, end) + '\nglobalThis.publishForTest = publishToBlogger;', context);
+  const cleanerStart = core.indexOf('function modweebCleanArticleTitle(');
+  const cleanerEnd = core.indexOf('\n\n/*', cleanerStart);
+  runInNewContext(core.slice(cleanerStart, cleanerEnd) + '\n' + core.slice(start, end) + '\nglobalThis.publishForTest = publishToBlogger;', context);
   const first = context.publishForTest();
   await context.publishForTest();
   expect(context.window.modweebPublishInProgress).toBe(true);
@@ -130,6 +134,18 @@ describe('Blogger API publication', () => {
     expect(payload.content).toBe('<!--more-->\n<p>Article body</p>');
     expect(payload).not.toHaveProperty('customMetaData');
     expect(payload).not.toHaveProperty('desiredSlug');
+  });
+
+  it('cleans code tags from Blogger titles without altering body HTML formatting', () => {
+    const body = '<!--more-->\n<p><strong>ميزة</strong> <em>مهمة</em> في <code>eSIM</code>.</p>';
+    const payload = getPayloadBuilder()({
+      blogId: '123456', postType: 'post',
+      title: 'ما المقصود بالشريحة الإلكترونية <code>eSIM</code> في &lt;code&gt;stc&lt;/code&gt;',
+      labels: 'اتصالات', content: body,
+    });
+    expect(payload.title).toBe('ما المقصود بالشريحة الإلكترونية eSIM في stc');
+    expect(payload.title).not.toMatch(/<\/?code>/i);
+    expect(payload.content).toBe(body);
   });
 
   it('does not send post-only labels or read-more markers when creating a page', () => {
