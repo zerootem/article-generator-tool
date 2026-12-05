@@ -4,6 +4,24 @@ import { createWorkerAIClient } from './worker-client';
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Manus Worker client', () => {
+  it('calls authenticated news-automation routes and bounds list pagination', async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const client = createWorkerAIClient('https://worker.example');
+    await client.newsAutomationStatus();
+    await client.newsAutomationList('articles', 1_000);
+    await client.saveNewsAutomationSettings({ enabled: false, publishMode: 'manual' });
+    await client.stopNewsAutomation();
+    await client.runNewsAutomation();
+
+    expect(String(fetchMock.mock.calls[0][0])).toBe('https://worker.example/api/admin/news-automation/status');
+    expect(String(fetchMock.mock.calls[1][0])).toBe('https://worker.example/api/admin/news-automation/articles?limit=100');
+    expect(String(fetchMock.mock.calls[2][0])).toBe('https://worker.example/api/admin/news-automation/settings');
+    expect(String(fetchMock.mock.calls[3][0])).toBe('https://worker.example/api/admin/news-automation/stop');
+    expect(String(fetchMock.mock.calls[4][0])).toBe('https://worker.example/api/admin/news-automation/run');
+    for (const [, init] of fetchMock.mock.calls) expect(init?.credentials).toBe('include');
+  });
+
   it('sends general-chat options and image parts, then returns the asynchronous result', async () => {
     const responses = [
       new Response(JSON.stringify({ jobId: '123e4567-e89b-42d3-a456-426614174000' }), { status: 200 }),

@@ -8,11 +8,16 @@ The Worker is intended to run at `https://article-generator-api.modweeb3.workers
 
 - Manus: `/api/manus/create`, `/api/manus/status`, and `/api/manus/usage`.
 - Provider proxy: `/api/provider/generate`, `/api/provider/models`, and `/api/provider/usage`.
+- Cloudflare Workers AI: `/api/workers-ai/generate` and `/api/workers-ai/test`.
 - Provider-key vault: `/api/admin/provider-keys`, `/api/admin/provider-keys/migrate`, and `/api/admin/provider-keys/remove`.
 - Admin status and model selection: `/api/admin/status` and `/api/admin/settings`.
+- Workers AI model selection: `/api/admin/workers-ai/settings`.
+- News automation scaffold: `/api/admin/news-automation/status`, `/settings`, `/sources`, `/news`, `/topics`, `/articles`, `/runs`, `/logs`, `/stop`, and `/run`.
 - Legacy shared-key generation: `/api/generate`.
 
 Never bypass Access, relax the exact origin allowlist, or return provider keys, the Manus API key, or the vault encryption key to the frontend.
+
+The news-automation routes require the same owner Access identity and exact CORS allowlist. The production Worker is now bound to the D1 database `modweeb-news-automation` (`f880af63-02c5-446d-a448-9ef23930087f`), and migration `0001_news_automation.sql` was applied and confirmed. The database defaults to disabled automation and manual-only publication. A Workflow binding, approved source-host allowlist, and implemented ingestion/review pipeline are still absent. The API can persist disabled settings, register feeds only after the server allowlist is configured, and serve read-only lists; it refuses to enable or start automation. Blogger automation remains unavailable. D1 migration and Worker deployment were verified in the Cloudflare account; the application routes still require a Cloudflare Access login for end-to-end checks.
 
 ## Manus Lite, quotas, and duplicate protection
 
@@ -33,6 +38,18 @@ Provider requests are proxied through the Worker for supported providers (OpenAI
 Provider generation uses a per-owner request UUID and stores a request fingerprint/state. Reusing an ID for different input is rejected. In-progress, unknown, and unavailable results are surfaced explicitly to reduce accidental duplicate charges; an unknown result must not be retried with a new ID unless the user intentionally accepts duplicate-generation risk. This guard is bounded by KV availability and the 24-hour record lifetime, so it is not a guarantee against billing duplicates in every upstream/network failure mode.
 
 The existing `AI_PROVIDER_API_KEY` secret remains available only for the legacy shared `/api/generate` route. It is not a substitute for per-provider key migration or the vault encryption secret. `MANUS_API_KEY` is required for Manus endpoints. Secrets are checked when their route is used, rather than as blanket deployment prerequisites.
+
+## Cloudflare Workers AI
+
+Workers AI runs through the native `AI` binding; the browser never receives a Workers AI credential. The binding is declared as `[ai] binding = "AI"` in `wrangler.toml`. The frontend calls the authenticated Worker routes for inference, a live inference test, and saving the default model. Requests are rate-limited, prompts and output lengths are bounded, and model IDs are restricted to the server allowlist. `WORKERS_AI_ALLOWED_MODELS` may narrow the curated allowlist in Wrangler configuration; it cannot add arbitrary model IDs. The initial allowlist uses Llama 3.3 70B Fast because Cloudflare currently lists it as supporting JSON Mode, which the article and assistant workflows use. Its model page lists a 24,000-token context window. The Worker limits combined prompt text to 20,000 characters and generated output to 5,000 tokens; the character guard is a conservative size bound, not an exact tokenizer count. Gemma 4 is not enabled for this initial integration because the current JSON Mode supported-model list does not include it. Recheck Cloudflare's model capabilities before expanding the allowlist.
+
+Inference and the live test can use the configured default without KV; saving a changed default requires `AI_SETTINGS`. The mode can be selected to reveal its model controls, but generation is blocked until a successful live inference test for the exact selected model; requests then send that tested model ID. Saving a new default invalidates the previous test state; test the newly saved selection before generating.
+
+In the published Article Generator UI, open **AI** → the top-right settings button → **التحقق من إعداد الخادم**, then choose **Cloudflare Workers AI — اختبر النموذج قبل الاستخدام** from **طريقة التوليد**. Select the allowed model in the Cloudflare Workers AI section and run **اختبار Workers AI** before generation. The initial production allowlist contains only `@cf/meta/llama-3.3-70b-instruct-fp8-fast`; opening the Access login link first may be necessary in a browser without an authenticated Access session.
+
+The news dashboard is opened from the Article Generator header using **الأخبار**. It reads the owner-protected D1 status and can save disabled/manual-only settings, show sources and records, and persist the emergency stop. The start action remains unavailable while the ingestion/review pipeline, source-host allowlist, and Workflow/Cron are incomplete. Daily limits shown there are configuration targets, not active enforcement or a cost/quota meter. Blogger automation remains disabled.
+
+The project tests exercise a mocked AI binding and verify routing, validation, model restrictions, Access, rate limiting, settings preservation, and safe errors. A Wrangler dry run does not execute an inference call. A successful local or deployed test-inference request is required before describing Workers AI as live. No model quota, remaining balance, or cost estimate is inferred by the application.
 
 ## Cloudflare configuration and setup
 

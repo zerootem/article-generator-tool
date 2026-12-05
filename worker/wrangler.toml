@@ -6,16 +6,28 @@ keep_vars = true
 
 [vars]
 # Non-secret Access and model settings are deployed from this file; API keys remain Cloudflare secrets.
-TEAM_DOMAIN = "https://REPLACE_WITH_TEAM.cloudflareaccess.com"
+TEAM_DOMAIN = "https://modwee.cloudflareaccess.com"
 POLICY_AUD = "5bfc48793ebe8e9cab479d701ee47787f611469e3c4675093b7efaa225993715"
 ADMIN_EMAIL = "modweeb3@gmail.com"
 ALLOWED_ORIGINS = "https://zerootem.github.io"
 AI_MODEL = "gpt-4.1-mini"
 AI_ALLOWED_MODELS = '["gpt-4.1-mini"]'
+WORKERS_AI_ALLOWED_MODELS = '["@cf/meta/llama-3.3-70b-instruct-fp8-fast"]'
+AUTOMATION_PIPELINE_ENABLED = "false"
+BLOGGER_PUBLISHING_ENABLED = "false"
+
+[ai]
+binding = "AI"
 
 [[kv_namespaces]]
 binding = "AI_SETTINGS"
 id = "f301e1d1c8cf48b9a25718cfa73ef5fe"
+
+[[d1_databases]]
+binding = "AUTOMATION_DB"
+database_name = "modweeb-news-automation"
+database_id = "f880af63-02c5-446d-a448-9ef23930087f"
+migrations_dir = "migrations"
 
 [[ratelimits]]
 name = "AI_RATE_LIMITER"

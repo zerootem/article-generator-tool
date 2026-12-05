@@ -24,10 +24,23 @@ export interface WorkerAIClient {
     settingsReady: boolean;
     allowedModels: string[];
     currentModel: string;
+    workersAiConfigured: boolean;
+    workersAiSettingsAvailable: boolean;
+    workersAiModels: string[];
+    workersAiCurrentModel: string;
   }>;
   saveModel(model: string): Promise<void>;
+  saveWorkersAIModel(model: string): Promise<void>;
+  testWorkersAI(model?: string): Promise<{ ok: boolean; model: string }>;
+  generateWorkersAI(input: { systemPrompt: string; userPrompt: string; model?: string; jsonMode?: boolean; maxTokens?: number; temperature?: number }): Promise<{ text: string; model: string }>;
   getManusUsage(): Promise<Record<string, unknown>>;
   getProviderUsage(): Promise<Record<string, unknown>>;
+  newsAutomationStatus(): Promise<Record<string, unknown>>;
+  saveNewsAutomationSettings(settings: Record<string, unknown>): Promise<Record<string, unknown>>;
+  newsAutomationList(resource: 'sources' | 'news' | 'topics' | 'articles' | 'runs' | 'logs', limit?: number): Promise<Record<string, unknown>>;
+  addNewsAutomationSource(source: { name: string; url: string; category: string; format?: 'rss' | 'atom' }): Promise<Record<string, unknown>>;
+  stopNewsAutomation(): Promise<Record<string, unknown>>;
+  runNewsAutomation(): Promise<Record<string, unknown>>;
   getProviderStatus(): Promise<{ vaultConfigured: boolean; providers: Record<string, boolean> }>;
   migrateProviderKeys(keys: Record<string, string>): Promise<{ saved: string[]; count: number }>;
   removeProviderKey(providerId: string): Promise<void>;
@@ -92,6 +105,24 @@ export function createWorkerAIClient(workerUrl: string, options: WorkerClientOpt
         invalid_request: 'رفض الخادم الطلب بسبب صيغة غير صالحة أو طول المحتوى؛ اختصر التعليمات أو المرفقات ثم أعد المحاولة.',
         rate_limited: 'تم تجاوز حد الطلبات المؤقت. انتظر قليلاً ثم حاول مجدداً.',
         provider_not_configured: 'مسار API العام غير مهيأ لغياب مفتاح المزوّد؛ هذا لا يمنع استخدام Manus Lite عند اختياره.',
+        automation_database_not_configured: 'قاعدة D1 للأتمتة غير مربوطة على Worker بعد.',
+        automation_database_unavailable: 'تعذر الوصول إلى بيانات منظومة الأخبار.',
+        automation_not_ready: 'لا يمكن تشغيل الأتمتة قبل اكتمال التحقق من خط المعالجة.',
+        automation_disabled: 'منظومة الأخبار متوقفة أو غير جاهزة للتشغيل.',
+        automation_workflow_unavailable: 'خدمة Workflow غير مربوطة أو غير متاحة.',
+        invalid_news_source: 'المصدر غير صالح أو نطاقه غير موجود في قائمة النطاقات المعتمدة على الخادم.',
+        invalid_schedule_time: 'وقت الجدولة غير صالح.',
+        invalid_timezone: 'المنطقة الزمنية غير معروفة.',
+        invalid_topics: 'حدد مجالات أخبار صالحة.',
+        invalid_daily_article_limit: 'عدد المقالات اليومي خارج الحد المسموح.',
+        invalid_daily_generation_limit: 'حد التوليد اليومي خارج الحد المسموح.',
+        invalid_quality_threshold: 'حد جودة المقال يجب أن يكون بين 60 و100.',
+        publishing_not_configured: 'النشر الآلي غير متاح؛ استخدم وضع الموافقة اليدوية.',
+        workers_ai_not_configured: 'Workers AI غير مهيأ في Cloudflare Worker؛ تحقق من binding باسم AI ونشر الإعدادات.',
+        workers_ai_model_configuration_invalid: 'قائمة نماذج Workers AI غير صالحة على الخادم.',
+        workers_ai_model_not_allowed: 'النموذج المحدد غير موجود في قائمة Workers AI المسموح بها على الخادم.',
+        workers_ai_empty_response: 'لم يُرجع Workers AI محتوى صالحاً.',
+        workers_ai_upstream_error: 'تعذر تنفيذ الطلب عبر Workers AI؛ تحقق من توفر النموذج وإعدادات Cloudflare.',
         service_not_configured: 'لم تكتمل إعدادات خدمة الذكاء الاصطناعي بعد.',
         upstream_error: 'تعذر إكمال الطلب لدى مزود الذكاء الاصطناعي.',
         generation_failed: 'تعذر توليد المحتوى حالياً.',
@@ -248,21 +279,73 @@ export function createWorkerAIClient(workerUrl: string, options: WorkerClientOpt
         providerConfigured: boolean; providerVaultConfigured?: boolean; providerKeys?: Record<string, boolean>;
         modelConfigured: boolean; settingsReady: boolean;
         allowedModels: string[]; currentModel: string;
+        workersAiConfigured?: boolean; workersAiSettingsAvailable?: boolean; workersAiModels?: string[]; workersAiCurrentModel?: string;
       };
       manusConfigured = result.manusConfigured === true;
       const manusVerification = ['valid', 'invalid', 'unavailable', 'missing'].includes(String(result.manusVerification))
         ? result.manusVerification as 'valid' | 'invalid' | 'unavailable' | 'missing'
         : result.manusConfigured ? 'valid' : 'missing';
-      return { ...result, providerVaultConfigured: result.providerVaultConfigured === true, providerKeys: result.providerKeys || {}, manusVerification };
+      return {
+        ...result,
+        providerVaultConfigured: result.providerVaultConfigured === true,
+        providerKeys: result.providerKeys || {},
+        manusVerification,
+        workersAiConfigured: result.workersAiConfigured === true,
+        workersAiSettingsAvailable: result.workersAiSettingsAvailable === true,
+        workersAiModels: Array.isArray(result.workersAiModels) ? result.workersAiModels : [],
+        workersAiCurrentModel: typeof result.workersAiCurrentModel === 'string' ? result.workersAiCurrentModel : '',
+      };
     },
     async saveModel(model) {
       await request('/api/admin/settings', { method: 'POST', body: JSON.stringify({ model }) });
+    },
+    async saveWorkersAIModel(model) {
+      await request('/api/admin/workers-ai/settings', { method: 'POST', body: JSON.stringify({ model }) });
+    },
+    async testWorkersAI(model) {
+      const result = await request('/api/workers-ai/test', { method: 'POST', body: JSON.stringify(model ? { model } : {}) }) as { ok?: unknown; model?: unknown };
+      if (result.ok !== true || typeof result.model !== 'string') throw new Error('أعاد الخادم نتيجة اختبار غير صالحة.');
+      return { ok: true, model: result.model };
+    },
+    async generateWorkersAI(input) {
+      const result = await request('/api/workers-ai/generate', {
+        method: 'POST',
+        body: JSON.stringify({
+          systemPrompt: input.systemPrompt,
+          userPrompt: input.userPrompt,
+          ...(input.model ? { model: input.model } : {}),
+          jsonMode: input.jsonMode === true,
+          maxTokens: input.maxTokens || 4_000,
+          temperature: typeof input.temperature === 'number' ? input.temperature : 0.5,
+        }),
+      }) as { text?: unknown; model?: unknown };
+      if (typeof result.text !== 'string' || !result.text.trim()) throw new Error('لم يُرجع Workers AI محتوى صالحاً.');
+      return { text: result.text, model: typeof result.model === 'string' ? result.model : '' };
     },
     async getManusUsage() {
       return await request('/api/manus/usage', { method: 'GET' }) as Record<string, unknown>;
     },
     async getProviderUsage() {
       return await request('/api/provider/usage', { method: 'GET' }) as Record<string, unknown>;
+    },
+    async newsAutomationStatus() {
+      return await request('/api/admin/news-automation/status', { method: 'GET' }) as Record<string, unknown>;
+    },
+    async saveNewsAutomationSettings(settings) {
+      return await request('/api/admin/news-automation/settings', { method: 'POST', body: JSON.stringify(settings) }) as Record<string, unknown>;
+    },
+    async newsAutomationList(resource, limit = 50) {
+      const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.min(Math.floor(limit), 100)) : 50;
+      return await request(`/api/admin/news-automation/${resource}?limit=${safeLimit}`, { method: 'GET' }) as Record<string, unknown>;
+    },
+    async addNewsAutomationSource(source) {
+      return await request('/api/admin/news-automation/sources', { method: 'POST', body: JSON.stringify(source) }) as Record<string, unknown>;
+    },
+    async stopNewsAutomation() {
+      return await request('/api/admin/news-automation/stop', { method: 'POST', body: JSON.stringify({}) }) as Record<string, unknown>;
+    },
+    async runNewsAutomation() {
+      return await request('/api/admin/news-automation/run', { method: 'POST', body: JSON.stringify({}) }) as Record<string, unknown>;
     },
     async getProviderStatus() {
       return await request('/api/admin/provider-keys', { method: 'GET' }) as { vaultConfigured: boolean; providers: Record<string, boolean> };

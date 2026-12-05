@@ -12,6 +12,7 @@ import { installInterfaceLanguage } from './i18n';
 import { installApplication } from './pwa';
 import { installPullToRefresh } from './ui/pull-to-refresh';
 import { installGenerationLog } from './ui/generation-log';
+import { installNewsAutomationDashboard } from './ui/news-automation-dashboard';
 
 export interface WorkerAIRequest {
   systemPrompt: string;
@@ -38,14 +39,20 @@ declare global {
     modweebWorkerAI?: {
       configured: boolean;
       manusConfigured: boolean | null;
+      workersAiConfigured?: boolean;
+      workersAiReady?: boolean;
+      workersAiTestedModel?: string;
       generate: (request: WorkerAIRequest) => Promise<string>;
       generateManus: (request: WorkerAIRequest) => Promise<string>;
       generateManusResult: (request: WorkerAIRequest) => Promise<{
         text: string;
         images: Array<{ filename: string; contentType: 'image/png' | 'image/jpeg' | 'image/webp'; url: string }>;
       }>;
+      generateWorkersAI: (request: WorkerAIRequest) => Promise<{ text: string; model: string }>;
       adminStatus: () => Promise<unknown>;
       saveModel: (model: string) => Promise<void>;
+      saveWorkersAIModel: (model: string) => Promise<void>;
+      testWorkersAI: (model?: string) => Promise<{ ok: boolean; model: string }>;
       getManusUsage: () => Promise<Record<string, unknown>>;
       getProviderUsage: () => Promise<Record<string, unknown>>;
       getProviderStatus: () => Promise<{ vaultConfigured: boolean; providers: Record<string, boolean> }>;
@@ -73,6 +80,7 @@ window.ModweebEditorRanges = {
   findActive: findActiveRange,
 };
 window.modweebWorkerAI = workerAI;
+installNewsAutomationDashboard(workerAI);
 (window as any).modweebAI?.refreshModeUI?.();
 window.modweebNormalizeArticleSections = normalizeArticleSections;
 window.modweebNormalizeArticleTitle = normalizeArticleTitle;
@@ -196,9 +204,16 @@ document.getElementById('aiWorkerStatusButton')?.addEventListener('click', async
       settingsReady?: boolean;
       allowedModels?: string[];
       currentModel?: string;
+      workersAiConfigured?: boolean;
+      workersAiSettingsAvailable?: boolean;
+      workersAiModels?: string[];
+      workersAiCurrentModel?: string;
     };
     (window.modweebWorkerAI as any).providerReady = result.authenticated === true
       && result.providerConfigured === true;
+    (window.modweebWorkerAI as any).workersAiConfigured = result.workersAiConfigured === true;
+    (window.modweebWorkerAI as any).workersAiReady = false;
+    (window.modweebWorkerAI as any).workersAiTestedModel = '';
     (window as any).modweebAI?.refreshModeUI?.();
     updateProviderVaultStatus(result.providerVaultConfigured === true, result.providerKeys || {});
     if (modelSelect && Array.isArray(result.allowedModels)) {
@@ -213,6 +228,33 @@ document.getElementById('aiWorkerStatusButton')?.addEventListener('click', async
       modelSelect.disabled = result.allowedModels.length === 0;
       if (saveButton) saveButton.disabled = result.allowedModels.length === 0;
     }
+    const workersModelSelect = document.getElementById('aiWorkersAIModelSelect') as HTMLSelectElement | null;
+    const workersSaveButton = document.getElementById('aiWorkersAISaveButton') as HTMLButtonElement | null;
+    const workersStatus = document.getElementById('aiWorkersAIStatus');
+    if (workersModelSelect && Array.isArray(result.workersAiModels)) {
+      workersModelSelect.replaceChildren();
+      for (const model of result.workersAiModels) {
+        const option = document.createElement('option');
+        option.value = model;
+        option.textContent = model;
+        workersModelSelect.appendChild(option);
+      }
+      workersModelSelect.value = result.workersAiCurrentModel || result.workersAiModels[0] || '';
+      workersModelSelect.disabled = result.workersAiConfigured !== true || result.workersAiModels.length === 0;
+      if (workersSaveButton) workersSaveButton.disabled = workersModelSelect.disabled || result.workersAiSettingsAvailable !== true;
+    }
+    if (workersStatus) workersStatus.textContent = result.workersAiConfigured === true
+      ? result.workersAiSettingsAvailable === true
+        ? 'Binding والنماذج مهيأة؛ اختبر النموذج قبل الاستخدام.'
+        : 'Workers AI متاح بالنموذج الافتراضي؛ تخزين اختيار نموذج افتراضي يتطلب ربط KV.'
+      : 'Workers AI غير مهيأ في Worker.';
+    const workersOption = document.getElementById('workersAiGenerationMode') as HTMLOptionElement | null;
+    if (workersOption) {
+      workersOption.disabled = result.workersAiConfigured !== true;
+      workersOption.textContent = result.workersAiConfigured === true
+        ? 'Cloudflare Workers AI — اختبر النموذج قبل الاستخدام'
+        : 'Cloudflare Workers AI — غير مهيأ';
+    }
     const manusOption = document.getElementById('manusGenerationMode') as HTMLOptionElement | null;
     if (manusOption) {
       manusOption.disabled = result.manusConfigured !== true;
@@ -224,6 +266,7 @@ document.getElementById('aiWorkerStatusButton')?.addEventListener('click', async
             ? 'Manus Lite عبر Worker — تعذّر التحقق'
             : 'Manus Lite عبر Worker — غير مهيأ';
     }
+    (window as any).modweebAI?.refreshModeUI?.();
     const selectedMode = document.getElementById('aiGenerationMode') as HTMLSelectElement | null;
     if (result.manusConfigured !== true && selectedMode?.value === 'manus') {
       (window as any).modweebAI?.setGenerationMode('worker');
@@ -237,6 +280,7 @@ document.getElementById('aiWorkerStatusButton')?.addEventListener('click', async
     const modeLabels: Record<string, string> = {
       cloud: 'مزود API بمفتاحك',
       worker: 'API عام عبر Worker',
+      'workers-ai': 'Cloudflare Workers AI',
       manus: 'Manus Lite عبر Worker',
       puter: 'Puter',
     };
@@ -248,16 +292,16 @@ document.getElementById('aiWorkerStatusButton')?.addEventListener('click', async
       ? 'مزود API العام مهيأ'
       : vaultProviderReady
         ? 'مفتاح مزود محفوظ في خزنة Cloudflare لمسار المزوّد المباشر'
-        : 'لا يوجد مزود API مهيأ في Worker (لا يلزم لـManus Lite)';
+        : 'لا يوجد مزود API مهيأ في Worker (لا يلزم لـManus Lite أو Workers AI)';
     const apiModelStatus = result.modelConfigured && result.currentModel
       ? `نموذج API العام: ${result.currentModel} (ليس نموذج Manus)`
       : 'نموذج API العام غير محدد';
     if (!result.authenticated) {
       status.textContent = 'لم يؤكد الخادم صلاحية الحساب.';
     } else if (result.manusConfigured && activeMode !== 'manus') {
-      status.textContent = `تم التحقق من ${result.email || 'الحساب'} — Manus Lite مهيأ لكنه غير مختار. الوضع الحالي: ${modeName}. اختر Manus Lite في «طريقة التوليد» لتوجيه المقال والمساعد والدردشات وطلبات الذكاء الاصطناعي إليه. ${providerStatus}؛ ${apiModelStatus}.`;
+      status.textContent = `تم التحقق من ${result.email || 'الحساب'} — Manus Lite مهيأ لكنه غير مختار. الوضع الحالي: ${modeName}. Workers AI ${result.workersAiConfigured ? 'مهيأ' : 'غير مهيأ'}؛ ${providerStatus}؛ ${apiModelStatus}.`;
     } else {
-      status.textContent = `تم التحقق من ${result.email || 'الحساب'} — Manus Lite ${result.manusConfigured ? 'مهيأ ومحدد' : 'غير مهيأ'}؛ ${providerStatus}؛ ${apiModelStatus}.`;
+      status.textContent = `تم التحقق من ${result.email || 'الحساب'} — Manus Lite ${result.manusConfigured ? 'مهيأ ومحدد' : 'غير مهيأ'}؛ Workers AI ${result.workersAiConfigured ? 'مهيأ' : 'غير مهيأ'}؛ ${providerStatus}؛ ${apiModelStatus}.`;
     }
     void refreshUsagePanel();
   } catch (error) {
@@ -282,6 +326,66 @@ document.getElementById('aiWorkerSaveModelButton')?.addEventListener('click', as
   } finally {
     button.disabled = false;
   }
+});
+
+document.getElementById('aiWorkersAITestButton')?.addEventListener('click', async () => {
+  const status = document.getElementById('aiWorkersAIStatus');
+  const button = document.getElementById('aiWorkersAITestButton') as HTMLButtonElement | null;
+  const select = document.getElementById('aiWorkersAIModelSelect') as HTMLSelectElement | null;
+  if (!status || !button || !select) return;
+  button.disabled = true;
+  status.textContent = 'جارٍ اختبار inference من خلال Workers AI…';
+  try {
+    const result = await workerAI.testWorkersAI(select.value || undefined);
+    if (select.value !== result.model) throw new Error('تغيّر النموذج أثناء الاختبار؛ أعد الاختبار على النموذج المحدد حالياً.');
+    (window.modweebWorkerAI as any).workersAiReady = true;
+    (window.modweebWorkerAI as any).workersAiTestedModel = result.model;
+    const option = document.getElementById('workersAiGenerationMode') as HTMLOptionElement | null;
+    if (option) { option.disabled = false; option.textContent = 'Cloudflare Workers AI — جاهز'; }
+    (window as any).modweebAI?.refreshModeUI?.();
+    status.textContent = `نجح اختبار الاتصال بالنموذج ${result.model}.`;
+  } catch (error) {
+    (window.modweebWorkerAI as any).workersAiReady = false;
+    (window.modweebWorkerAI as any).workersAiTestedModel = '';
+    const option = document.getElementById('workersAiGenerationMode') as HTMLOptionElement | null;
+    if (option) { option.disabled = true; option.textContent = 'Cloudflare Workers AI — تعذر الاختبار'; }
+    (window as any).modweebAI?.refreshModeUI?.();
+    status.textContent = error instanceof Error ? error.message : 'تعذر اختبار Workers AI.';
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.getElementById('aiWorkersAISaveButton')?.addEventListener('click', async () => {
+  const status = document.getElementById('aiWorkersAIStatus');
+  const button = document.getElementById('aiWorkersAISaveButton') as HTMLButtonElement | null;
+  const select = document.getElementById('aiWorkersAIModelSelect') as HTMLSelectElement | null;
+  if (!status || !button || !select || !select.value) return;
+  button.disabled = true;
+  status.textContent = 'جارٍ حفظ النموذج الافتراضي على الخادم…';
+  try {
+    await workerAI.saveWorkersAIModel(select.value);
+    status.textContent = `حُفظ النموذج الافتراضي: ${select.value}. أعد اختبار الاتصال قبل استخدامه.`;
+    (window.modweebWorkerAI as any).workersAiReady = false;
+    (window.modweebWorkerAI as any).workersAiTestedModel = '';
+    const option = document.getElementById('workersAiGenerationMode') as HTMLOptionElement | null;
+    if (option) { option.disabled = true; option.textContent = 'Cloudflare Workers AI — اختبر الاتصال أولاً'; }
+    (window as any).modweebAI?.refreshModeUI?.();
+  } catch (error) {
+    status.textContent = error instanceof Error ? error.message : 'تعذر حفظ النموذج.';
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.getElementById('aiWorkersAIModelSelect')?.addEventListener('change', () => {
+  (window.modweebWorkerAI as any).workersAiReady = false;
+  (window.modweebWorkerAI as any).workersAiTestedModel = '';
+  const option = document.getElementById('workersAiGenerationMode') as HTMLOptionElement | null;
+  if (option) { option.disabled = true; option.textContent = 'Cloudflare Workers AI — اختبر الاتصال أولاً'; }
+  const status = document.getElementById('aiWorkersAIStatus');
+  if (status) status.textContent = 'تغيّر النموذج؛ اختبر الاتصال به قبل الاستخدام.';
+  (window as any).modweebAI?.refreshModeUI?.();
 });
 
 const requiredLegacyScripts = [
@@ -347,7 +451,8 @@ function selectTab(buttonSelector: string, activeButton: HTMLElement | null, pan
 function syncProviderSettings(): void {
   const mode = (byId('aiGenerationMode') as HTMLSelectElement | null)?.value || 'puter';
   const isCloud = mode === 'cloud';
-  const isWorker = mode === 'worker' || mode === 'manus';
+  const isWorkersAI = mode === 'workers-ai';
+  const isWorker = mode === 'worker' || mode === 'manus' || isWorkersAI;
   const isManus = mode === 'manus';
   const isPuter = mode === 'puter';
   const visible = (id: string, show: boolean) => {
@@ -371,7 +476,8 @@ function syncProviderSettings(): void {
   ['aiagentTabs', 'aiagentProvider', 'aiAgentLockScreen', 'aiagentStatus', 'aiagentSaveBtn', 'aiagentTestBtn', 'aiagentClearBtn']
     .forEach((id) => visible(id, true));
   const title = byId('aiGenerationSettingsTitle');
-  if (title) title.textContent = isCloud ? 'مزوّد API والنموذج' : isManus ? 'Manus Lite عبر الخادم' : isWorker ? 'API عام عبر Worker' : 'نموذج Puter';
+  if (title) title.textContent = isCloud ? 'مزوّد API والنموذج' : isManus ? 'Manus Lite عبر الخادم' : isWorkersAI ? 'Cloudflare Workers AI' : isWorker ? 'API عام عبر Worker' : 'نموذج Puter';
+  visible('aiWorkersAISettings', isWorkersAI);
 }
 
 (window as any).setAIPopupTab = (name: 'generate' | 'settings') => {

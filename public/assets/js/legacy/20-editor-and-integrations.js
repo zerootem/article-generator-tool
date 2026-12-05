@@ -2496,6 +2496,8 @@ hintR.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12h13"/><path d="m13 7 5
     if (saved === 'puter') return 'puter';
     if (saved === 'manus' && window.modweebWorkerAI && window.modweebWorkerAI.configured
       && window.modweebWorkerAI.manusConfigured !== false) return 'manus';
+    if (saved === 'workers-ai' && window.modweebWorkerAI && window.modweebWorkerAI.configured
+      && window.modweebWorkerAI.workersAiConfigured === true) return 'workers-ai';
     if (saved === 'worker' && window.modweebWorkerAI && window.modweebWorkerAI.configured && window.modweebWorkerAI.providerReady === true) return 'worker';
     return 'cloud';
   }
@@ -2504,6 +2506,8 @@ hintR.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12h13"/><path d="m13 7 5
     if (mode === 'puter') safeMode = 'puter';
     else if (mode === 'manus' && window.modweebWorkerAI && window.modweebWorkerAI.configured
       && window.modweebWorkerAI.manusConfigured !== false) safeMode = 'manus';
+    else if (mode === 'workers-ai' && window.modweebWorkerAI && window.modweebWorkerAI.configured
+      && window.modweebWorkerAI.workersAiConfigured === true) safeMode = 'workers-ai';
     else if (mode === 'worker' && window.modweebWorkerAI && window.modweebWorkerAI.configured && window.modweebWorkerAI.providerReady === true) safeMode = 'worker';
     localStorage.setItem(GENERATION_MODE_KEY, safeMode);
     const selector = document.getElementById('aiGenerationMode');
@@ -2518,6 +2522,7 @@ hintR.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12h13"/><path d="m13 7 5
     const cloudPanel = document.getElementById('aiCloudProviderPanel');
     const workerPanel = document.getElementById('aiWorkerPanel');
     const workerOption = document.getElementById('workerGenerationMode');
+    const workersAIOption = document.getElementById('workersAiGenerationMode');
     const manusOption = document.getElementById('manusGenerationMode');
     const puterModel = document.getElementById('aiPuterModel');
     const workerModelLabel = document.getElementById('aiWorkerModelLabel');
@@ -2527,10 +2532,19 @@ hintR.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12h13"/><path d="m13 7 5
     const modeHelp = document.getElementById('aiGenerationModeHelp');
     const workerRouteHelp = document.getElementById('aiWorkerRouteHelp');
     const manusHelp = document.getElementById('aiManusHelp');
+    const workersAISettings = document.getElementById('aiWorkersAISettings');
     const providerModelField = document.querySelector('#aiagentProvider .aiagent-model-field');
     if (workerOption) {
       workerOption.disabled = !(window.modweebWorkerAI && window.modweebWorkerAI.configured && window.modweebWorkerAI.providerReady === true);
       workerOption.textContent = workerOption.disabled ? 'API عام عبر Worker — غير مضبوط' : 'API عام عبر Worker — جاهز';
+    }
+    if (workersAIOption) {
+      workersAIOption.disabled = !(window.modweebWorkerAI && window.modweebWorkerAI.configured && window.modweebWorkerAI.workersAiConfigured === true);
+      workersAIOption.textContent = workersAIOption.disabled
+        ? 'Cloudflare Workers AI — افحص إعداد الخادم أولاً'
+        : window.modweebWorkerAI.workersAiReady === true
+          ? 'Cloudflare Workers AI — جاهز'
+          : 'Cloudflare Workers AI — اختبر النموذج قبل الاستخدام';
     }
     if (manusOption) {
       const client = window.modweebWorkerAI;
@@ -2541,6 +2555,8 @@ hintR.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12h13"/><path d="m13 7 5
     }
     if (modeHelp) modeHelp.textContent = mode === 'manus'
       ? 'Manus Lite مسار مستقل يستخدم إعداد Manus في Worker؛ لا يحتاج مفتاح مزوّد API داخل المتصفح، ولا يُستخدم النموذج العام لهذا المسار.'
+      : mode === 'workers-ai'
+        ? 'Cloudflare Workers AI مسار مستقل عبر binding الخادم وقائمة النماذج المسموح بها؛ لا يحتاج مفتاح API داخل المتصفح.'
       : mode === 'worker'
         ? 'مسار API عام عبر Worker يستخدم المزوّد والمفتاح والنموذج المضبوطين للخادم؛ وهو مختلف عن Manus Lite.'
         : mode === 'puter'
@@ -2548,15 +2564,16 @@ hintR.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12h13"/><path d="m13 7 5
           : 'المزوّد المباشر يستخدم مفتاحًا محليًا مشفرًا أو مفتاحًا محفوظًا في خزنة Cloudflare، ومعرّف النموذج الذي تضبطه لكل مزوّد.';
     if (workerRouteHelp) workerRouteHelp.hidden = mode !== 'worker';
     if (manusHelp) manusHelp.hidden = mode !== 'manus';
+    if (workersAISettings) workersAISettings.hidden = mode !== 'workers-ai';
     if (providerModelField) providerModelField.hidden = mode !== 'cloud';
     if (selector && selector.value !== mode) selector.value = mode;
     if (puterModel && puterModel.value !== getPuterModel()) puterModel.value = getPuterModel();
     if (puterPanel) puterPanel.style.display = mode === 'puter' ? 'block' : 'none';
     if (cloudPanel) cloudPanel.style.display = mode === 'cloud' ? 'block' : 'none';
-    if (workerPanel) workerPanel.style.display = mode === 'worker' || mode === 'manus' ? 'block' : 'none';
-    if (workerModelLabel) workerModelLabel.style.display = mode === 'manus' ? 'none' : '';
-    if (workerModelSelect) workerModelSelect.style.display = mode === 'manus' ? 'none' : '';
-    if (workerModelSave) workerModelSave.style.display = mode === 'manus' ? 'none' : '';
+    if (workerPanel) workerPanel.style.display = mode === 'worker' || mode === 'manus' || mode === 'workers-ai' ? 'block' : 'none';
+    if (workerModelLabel) workerModelLabel.style.display = mode === 'manus' || mode === 'workers-ai' ? 'none' : '';
+    if (workerModelSelect) workerModelSelect.style.display = mode === 'manus' || mode === 'workers-ai' ? 'none' : '';
+    if (workerModelSave) workerModelSave.style.display = mode === 'manus' || mode === 'workers-ai' ? 'none' : '';
     if (manusModelNote) manusModelNote.style.display = mode === 'manus' ? 'block' : 'none';
   }
   function getPuterModel(){
@@ -3056,6 +3073,20 @@ async function callSmartChat(opts){
 
 async function callAI(opts){
   opts.requestId = opts.requestId || crypto.randomUUID();
+  if (!opts.providerId && getGenerationMode() === 'workers-ai') {
+    if (!window.modweebWorkerAI || !window.modweebWorkerAI.configured || window.modweebWorkerAI.workersAiReady !== true || !window.modweebWorkerAI.workersAiTestedModel) {
+      throw new Error('Workers AI غير متحقق منه؛ افتح إعدادات الذكاء الاصطناعي واختبر الاتصال أولاً.');
+    }
+    const result = await window.modweebWorkerAI.generateWorkersAI({
+      systemPrompt: opts.systemPrompt,
+      userPrompt: opts.userPrompt,
+      model: window.modweebWorkerAI.workersAiTestedModel,
+      jsonMode: !!opts.jsonMode,
+      maxTokens: opts.maxTokens,
+      temperature: opts.temperature,
+    });
+    return result.text;
+  }
   if (!opts.providerId && getGenerationMode() === 'worker') {
     if (!window.modweebWorkerAI || !window.modweebWorkerAI.configured) throw new Error('الخادم الآمن غير مضبوط بعد.');
     return await window.modweebWorkerAI.generate(opts);

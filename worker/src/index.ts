@@ -1,5 +1,7 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { generateProvider, getProviderStatus, migrateProviderKeys, providerModels, providerUsage, removeProviderKey } from './provider-api';
+import { generateWorkersAI, testWorkersAI, validateWorkersAIPayload, workersAICurrentModel, workersAIModels } from './workers-ai';
+import { automationList, automationSources, automationStatus, startAutomationRun, stopAutomation, updateAutomationSettings, type NewsAutomationEnv } from './news-automation';
 
 export interface KVNamespace {
   get<T = unknown>(key: string, type?: 'json'): Promise<T | null>;
@@ -12,7 +14,7 @@ export interface RateLimiter {
   limit(options: { key: string }): Promise<{ success: boolean }>;
 }
 
-export interface WorkerEnv {
+export interface WorkerEnv extends NewsAutomationEnv {
   TEAM_DOMAIN?: string;
   POLICY_AUD?: string;
   ADMIN_EMAIL?: string;
@@ -24,6 +26,8 @@ export interface WorkerEnv {
   AI_ALLOWED_MODELS?: string;
   AI_SETTINGS?: KVNamespace;
   AI_RATE_LIMITER?: RateLimiter;
+  AI?: { run(model: string, input: Record<string, unknown>): Promise<unknown> };
+  WORKERS_AI_ALLOWED_MODELS?: string;
 }
 
 export interface WorkerExecutionContext {
@@ -751,6 +755,9 @@ async function adminStatus(email: string, env: WorkerEnv, request: Request): Pro
     : env.MANUS_API_KEY ? 'unavailable' : 'missing';
   let providerVault: Record<string, unknown> = { vaultConfigured: false, providers: {} };
   try { providerVault = await (await getProviderStatus(env, email)).json() as Record<string, unknown>; } catch { /* status remains non-sensitive */ }
+  const workersModels = workersAIModels(env);
+  let workersCurrentModel = workersModels[0] || '';
+  try { workersCurrentModel = await workersAICurrentModel(env); } catch { /* retain the configured default */ }
   return json({
     authenticated: true,
     email,
@@ -763,7 +770,57 @@ async function adminStatus(email: string, env: WorkerEnv, request: Request): Pro
     settingsReady,
     allowedModels: models,
     currentModel: storedModel || env.AI_MODEL || models[0] || '',
+    workersAiConfigured: !!env.AI && !!env.AI_RATE_LIMITER && workersModels.length > 0,
+    workersAiSettingsAvailable: !!env.AI_SETTINGS,
+    workersAiModels: workersModels,
+    workersAiCurrentModel: workersCurrentModel,
+    newsAutomationConfigured: !!env.AUTOMATION_DB,
   }, 200, corsHeaders(request.headers.get('Origin') || ''));
+}
+
+async function updateWorkersAISettings(request: Request, env: WorkerEnv): Promise<Response> {
+  const cors = corsHeaders(request.headers.get('Origin') || '');
+  if (!env.AI_SETTINGS || !env.AI) return json({ error: 'workers_ai_not_configured' }, 503, cors);
+  const value = await readBody(request, 4_000);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return json({ error: 'invalid_request' }, 400, cors);
+  const model = (value as Record<string, unknown>).model;
+  if (typeof model !== 'string' || !workersAIModels(env).includes(model)) return json({ error: 'workers_ai_model_not_allowed' }, 400, cors);
+  try {
+    const existing = await env.AI_SETTINGS.get<Record<string, unknown>>('settings', 'json') || {};
+    await env.AI_SETTINGS.put('settings', JSON.stringify({ ...existing, workersAiModel: model, updatedAt: new Date().toISOString() }));
+    return json({ saved: true, model }, 200, cors);
+  } catch {
+    return json({ error: 'settings_unavailable' }, 503, cors);
+  }
+}
+
+async function workersAIGenerateRoute(request: Request, env: WorkerEnv, email: string): Promise<Response> {
+  const cors = corsHeaders(request.headers.get('Origin') || '');
+  if (!env.AI || !env.AI_RATE_LIMITER) return json({ error: 'workers_ai_not_configured' }, 503, cors);
+  const limit = await checkRateLimit(email, env);
+  if (limit === 'unavailable') return json({ error: 'service_not_configured' }, 503, cors);
+  if (limit === 'limited') return json({ error: 'rate_limited' }, 429, cors);
+  // Two 26k-character prompts can occupy up to ~156 KB in UTF-8 plus JSON framing.
+  const input = validateWorkersAIPayload(await readBody(request, 220_000));
+  if (!input) return json({ error: 'invalid_request' }, 400, cors);
+  return addCors(await generateWorkersAI(env, input), request.headers.get('Origin') || '');
+}
+
+async function workersAITestRoute(request: Request, env: WorkerEnv, email: string): Promise<Response> {
+  const cors = corsHeaders(request.headers.get('Origin') || '');
+  if (!env.AI || !env.AI_RATE_LIMITER) return json({ error: 'workers_ai_not_configured' }, 503, cors);
+  const limit = await checkRateLimit(`${email}:workers-ai-test`, env);
+  if (limit === 'unavailable') return json({ error: 'service_not_configured' }, 503, cors);
+  if (limit === 'limited') return json({ error: 'rate_limited' }, 429, cors);
+  let model: string | undefined;
+  if (request.method === 'POST') {
+    const value = await readBody(request, 4_000);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return json({ error: 'invalid_request' }, 400, cors);
+    const requested = (value as Record<string, unknown>).model;
+    if (requested !== undefined && typeof requested !== 'string') return json({ error: 'invalid_request' }, 400, cors);
+    model = typeof requested === 'string' ? requested : undefined;
+  }
+  return addCors(await testWorkersAI(env, model), request.headers.get('Origin') || '');
 }
 
 async function updateAdminSettings(request: Request, env: WorkerEnv): Promise<Response> {
@@ -774,7 +831,8 @@ async function updateAdminSettings(request: Request, env: WorkerEnv): Promise<Re
   const model = (value as Record<string, unknown>).model;
   if (typeof model !== 'string' || !allowedModels(env).includes(model)) return json({ error: 'model_not_allowed' }, 400, cors);
   try {
-    await env.AI_SETTINGS.put('settings', JSON.stringify({ model, updatedAt: new Date().toISOString() }));
+    const existing = await env.AI_SETTINGS.get<Record<string, unknown>>('settings', 'json') || {};
+    await env.AI_SETTINGS.put('settings', JSON.stringify({ ...existing, model, updatedAt: new Date().toISOString() }));
     return json({ saved: true }, 200, corsHeaders(request.headers.get('Origin') || ''));
   } catch {
     return json({ error: 'settings_unavailable' }, 503);
@@ -804,6 +862,8 @@ export default {
     }
     if (url.pathname === '/api/provider/models' && request.method === 'POST') return addCors(await providerModels(request, env, email), origin);
     if (url.pathname === '/api/provider/usage' && request.method === 'GET') return addCors(await providerUsage(env, email), origin);
+    if (url.pathname === '/api/workers-ai/generate' && request.method === 'POST') return workersAIGenerateRoute(request, env, email);
+    if (url.pathname === '/api/workers-ai/test' && request.method === 'POST') return workersAITestRoute(request, env, email);
     if (url.pathname === '/api/manus/create' && request.method === 'POST') return createManusTask(request, env, email);
     if (url.pathname === '/api/manus/status' && request.method === 'GET') return getManusTaskStatus(request, env, email);
     if (url.pathname === '/api/manus/usage' && request.method === 'GET') return getManusUsage(request, env, email);
@@ -812,6 +872,17 @@ export default {
     if (url.pathname === '/api/admin/provider-keys/remove' && request.method === 'POST') return addCors(await removeProviderKey(request, env, email), origin);
     if (url.pathname === '/api/admin/status' && request.method === 'GET') return adminStatus(email, env, request);
     if (url.pathname === '/api/admin/settings' && request.method === 'POST') return updateAdminSettings(request, env);
+    if (url.pathname === '/api/admin/workers-ai/settings' && request.method === 'POST') return updateWorkersAISettings(request, env);
+    if (url.pathname === '/api/admin/news-automation/status' && request.method === 'GET') return addCors(await automationStatus(env), origin);
+    if (url.pathname === '/api/admin/news-automation/settings' && request.method === 'POST') return addCors(await updateAutomationSettings(request, env), origin);
+    if (url.pathname === '/api/admin/news-automation/sources' && ['GET', 'POST'].includes(request.method)) return addCors(await automationSources(request, env), origin);
+    if (url.pathname === '/api/admin/news-automation/news' && request.method === 'GET') return addCors(await automationList(request, env, 'news'), origin);
+    if (url.pathname === '/api/admin/news-automation/topics' && request.method === 'GET') return addCors(await automationList(request, env, 'topics'), origin);
+    if (url.pathname === '/api/admin/news-automation/articles' && request.method === 'GET') return addCors(await automationList(request, env, 'articles'), origin);
+    if (url.pathname === '/api/admin/news-automation/runs' && request.method === 'GET') return addCors(await automationList(request, env, 'runs'), origin);
+    if (url.pathname === '/api/admin/news-automation/logs' && request.method === 'GET') return addCors(await automationList(request, env, 'logs'), origin);
+    if (url.pathname === '/api/admin/news-automation/stop' && request.method === 'POST') return addCors(await stopAutomation(env), origin);
+    if (url.pathname === '/api/admin/news-automation/run' && request.method === 'POST') return addCors(await startAutomationRun(env, 'manual'), origin);
     return json({ error: 'not_found' }, 404, headers);
   },
 };

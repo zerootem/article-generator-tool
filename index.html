@@ -141,7 +141,12 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8H8V16H16V8Z"/><path d="M5 22C6.65 22 8 20.65 8 19V16H5C3.35 16 2 17.35 2 19C2 20.65 3.35 22 5 22Z"/><path d="M5 8H8V5C8 3.35 6.65 2 5 2C3.35 2 2 3.35 2 5C2 6.65 3.35 8 5 8Z"/><path d="M16 8H19C20.65 8 22 6.65 22 5C22 3.35 20.65 2 19 2C17.35 2 16 3.35 16 5V8Z"/><path d="M19 22C20.65 22 22 20.65 22 19C22 17.35 20.65 16 19 16H16V19C16 20.65 17.35 22 19 22Z"/></svg>
         <span class="hbtn-label">AI</span>
       </button>
-      
+
+      <button type="button" class="modweeb-gen-btn primary header-action-btn" id="newsAutomationToolbarBtn" title="إدارة أتمتة الأخبار" onclick="openSheet('newsAutomationSheet')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/><path d="M2 7v13a2 2 0 0 0 2 2h13"/></svg>
+        <span class="hbtn-label">الأخبار</span>
+      </button>
+
       <button onclick="openSheet('templatesSheet')" class="modweeb-gen-btn primary header-action-btn" id="templatesToolbarBtn" title="مكتبة القوالب">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
         <span class="hbtn-label">قوالب</span>
@@ -259,10 +264,16 @@
         <select id="aiGenerationMode" class="ai-gen-select" onchange="window.modweebAI.setGenerationMode(this.value)">
           <option value="cloud">مزوّد API — مفتاح محلي أو خزنة Cloudflare</option>
           <option value="worker" id="workerGenerationMode" disabled>API عام عبر Worker — غير مضبوط</option>
+          <option value="workers-ai" id="workersAiGenerationMode" disabled>Cloudflare Workers AI — غير مهيأ</option>
           <option value="manus" id="manusGenerationMode" disabled>Manus Lite عبر Worker — غير مهيأ</option>
           <option value="puter">Puter — لا يحتاج مفتاح مزوّد</option>
         </select>
         <p id="aiGenerationModeHelp" class="ai-gen-help">اختر المسار المناسب. Manus Lite وAPI العام عبر Worker مساران مختلفان، كما أن Puter خدمة مستقلة.</p>
+        <div class="ai-gen-inline ai-worker-check-row">
+          <button type="button" id="aiWorkerStatusButton" class="modweeb-gen-btn secondary">التحقق من إعداد الخادم</button>
+          <span id="aiWorkerStatus" class="ai-gen-status" role="status" aria-live="polite" style="margin:0">تحقق من Access وإعدادات Worker لإظهار المسارات المتاحة.</span>
+        </div>
+        <p class="ai-gen-help"><a href="https://article-generator-api.modweeb3.workers.dev/" target="_blank" rel="noopener noreferrer">فتح تسجيل الدخول إلى Cloudflare Access</a> إذا لم تكن الجلسة مسجلة في هذا المتصفح.</p>
       </div>
       <details id="aiCloudProviderPanel" class="ai-gen-subcard" open>
         <summary class="ai-gen-subcard-title">مزوّد API النشط</summary>
@@ -277,9 +288,18 @@
         <select id="aiWorkerModelSelect" class="ai-gen-select" disabled><option value="">تحقق من إعداد الخادم أولاً</option></select>
         <p id="aiManusModelNote" class="ai-gen-help" style="display:none">Manus Lite لا يستخدم نموذج مسار API العام؛ بل يعمل بملف Lite مستقل.</p>
         <div class="ai-gen-inline">
-          <button type="button" id="aiWorkerStatusButton" class="modweeb-gen-btn secondary">التحقق من إعداد الخادم</button>
           <button type="button" id="aiWorkerSaveModelButton" class="modweeb-gen-btn primary" disabled>حفظ النموذج</button>
-          <span id="aiWorkerStatus" class="ai-gen-status" role="status" aria-live="polite" style="margin:0">غير مضبوط</span>
+        </div>
+        <div id="aiWorkersAISettings" class="ai-gen-subcard" hidden>
+          <strong>Cloudflare Workers AI</strong>
+          <p class="ai-gen-help">يُنفّذ التوليد عبر binding الخادم، دون مفتاح API في المتصفح. النماذج المعروضة مقيدة بالقائمة التي يحددها Worker.</p>
+          <label for="aiWorkersAIModelSelect" class="ai-gen-help">النموذج الافتراضي</label>
+          <select id="aiWorkersAIModelSelect" class="ai-gen-select" disabled><option value="">تحقق من إعداد الخادم أولاً</option></select>
+          <div class="ai-gen-inline">
+            <button type="button" id="aiWorkersAITestButton" class="modweeb-gen-btn secondary">اختبار Workers AI</button>
+            <button type="button" id="aiWorkersAISaveButton" class="modweeb-gen-btn primary" disabled>حفظ النموذج</button>
+            <span id="aiWorkersAIStatus" class="ai-gen-status" role="status" aria-live="polite" style="margin:0">غير متحقق</span>
+          </div>
         </div>
         <section class="ai-usage-panel" aria-labelledby="aiUsageTitle">
           <div class="ai-usage-heading">
@@ -1714,6 +1734,90 @@
   </div>
 </div>
 
+
+<div id="newsAutomationSheet" class="ai-bottom-sheet news-dashboard-sheet" role="dialog" aria-modal="true" aria-labelledby="newsDashboardTitle" aria-hidden="true">
+  <div class="sheet-header">
+    <h3 id="newsDashboardTitle">إدارة منظومة الأخبار</h3>
+    <div class="news-head-actions">
+      <button type="button" id="newsDashboardRefresh" class="sheet-icon-button" aria-label="تحديث حالة الأخبار" title="تحديث"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.5 9a7 7 0 0 1 12-2L20 12M4 12l2.5 5a7 7 0 0 0 12-2"/></svg></button>
+      <button type="button" id="newsStopButton" class="sheet-icon-button news-stop-icon" data-news-action="stop" aria-label="إيقاف الأتمتة فوراً" title="إيقاف آمن"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
+      <button type="button" class="sheet-close-btn" onclick="closeSheet('newsAutomationSheet')" aria-label="إغلاق"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+  </div>
+  <div class="sheet-body news-dashboard-body">
+    <div id="newsDashboardMessage" class="news-dashboard-message" role="status" aria-live="polite" hidden></div>
+    <div class="news-dashboard-notice">
+      <strong id="newsPipelineBadge">لم يتم التحقق</strong>
+      <p id="newsDashboardNotice">اتصل بالخادم لقراءة حالة D1. التشغيل الآلي والنشر إلى Blogger معطّلان.</p>
+      <a id="newsDashboardAccessLink" href="https://article-generator-api.modweeb3.workers.dev/" target="_blank" rel="noopener noreferrer">فتح تسجيل الدخول الآمن إلى Cloudflare Access</a>
+    </div>
+    <div class="news-dashboard-tabs" role="tablist" aria-label="أقسام إدارة الأخبار">
+      <button type="button" class="news-dashboard-tab active" role="tab" aria-selected="true" data-news-tab="overview">نظرة عامة</button>
+      <button type="button" class="news-dashboard-tab" role="tab" aria-selected="false" data-news-tab="settings">الإعدادات</button>
+      <button type="button" class="news-dashboard-tab" role="tab" aria-selected="false" data-news-tab="sources">المصادر</button>
+      <button type="button" class="news-dashboard-tab" role="tab" aria-selected="false" data-news-tab="news">الأخبار</button>
+      <button type="button" class="news-dashboard-tab" role="tab" aria-selected="false" data-news-tab="topics">الموضوعات</button>
+      <button type="button" class="news-dashboard-tab" role="tab" aria-selected="false" data-news-tab="articles">المقالات</button>
+      <button type="button" class="news-dashboard-tab" role="tab" aria-selected="false" data-news-tab="runs">السجل</button>
+    </div>
+    <section class="news-dashboard-panel active" data-news-panel="overview" role="tabpanel">
+      <div class="news-dashboard-metrics">
+        <article><span>قاعدة D1</span><strong id="newsDbValue">—</strong></article>
+        <article><span>خط المعالجة</span><strong id="newsPipelineValue">—</strong></article>
+        <article><span>المصادر</span><strong id="newsSourceCount">—</strong></article>
+        <article><span>المقالات</span><strong id="newsArticleCount">—</strong></article>
+        <article><span>نشر Blogger</span><strong id="newsBloggerValue">—</strong></article>
+      </div>
+      <div class="news-dashboard-warning"><strong>تنبيه أمان</strong><p>لا يوجد جمع أخبار أو مراجعة جودة أو Workflow/Cron مكتمل حتى الآن. لذلك لا يبدأ زر التشغيل أي معالجة، وحدود اليوم هنا إعدادات مستقبلية وليست حدود استهلاك مطبّقة.</p></div>
+      <div class="news-dashboard-actions">
+        <button type="button" id="newsRunButton" class="modweeb-gen-btn primary" data-news-action="run" disabled title="خط المعالجة غير مكتمل">تشغيل دورة الأخبار — غير متاح</button>
+        <button type="button" id="newsStopButtonSecondary" class="modweeb-gen-btn danger" data-news-action="stop" onclick="document.getElementById('newsStopButton').click()">تثبيت الإيقاف</button>
+      </div>
+      <h4 class="news-dashboard-section-title">آخر عمليات التشغيل</h4>
+      <div id="newsRecentRuns" class="news-record-list"><p class="news-empty">اضغط تحديث لقراءة الحالة.</p></div>
+      <h4 class="news-dashboard-section-title">آخر رسائل النظام</h4>
+      <div id="newsRecentLogs" class="news-record-list"><p class="news-empty">اضغط تحديث لقراءة الحالة.</p></div>
+    </section>
+    <section class="news-dashboard-panel" data-news-panel="settings" role="tabpanel" hidden>
+      <div class="news-dashboard-warning"><strong>إعدادات محفوظة فقط</strong><p>يمكن تعديل إعدادات الدورة، لكن الخادم يفرض بقاء enabled=false وpublish_mode=manual. لا تُحتسب الحدود أو الجدولة حتى يُستكمل خط المعالجة ويُختبر.</p></div>
+      <div class="news-settings-grid">
+        <label>وقت الدورة المقترح<input id="newsDailyTime" type="time" step="900" value="06:00"></label>
+        <label>المنطقة الزمنية<select id="newsTimezone"><option value="UTC">UTC</option><option value="Asia/Riyadh">الرياض</option><option value="Asia/Dubai">دبي</option><option value="Africa/Cairo">القاهرة</option><option value="Asia/Amman">عمّان</option></select></label>
+        <label>حد المقالات اليومي<select id="newsArticleLimit"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+        <label>حد التوليد اليومي<select id="newsGenerationLimit"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+        <label class="news-quality-field">عتبة الجودة الدنيا <span id="newsQualityOutput">85</span><input id="newsQualityThreshold" type="range" min="60" max="100" step="1" value="85" oninput="document.getElementById('newsQualityOutput').textContent=this.value"></label>
+        <label>نموذج المعالجة<select id="newsModel"><option value="@cf/meta/llama-3.3-70b-instruct-fp8-fast">@cf/meta/llama-3.3-70b-instruct-fp8-fast</option></select></label>
+      </div>
+      <fieldset class="news-topics-fieldset"><legend>مجالات الاهتمام</legend>
+        <div class="news-topic-options">
+          <label><input type="checkbox" data-news-topic value="ai"> الذكاء الاصطناعي</label><label><input type="checkbox" data-news-topic value="technology"> التقنية</label><label><input type="checkbox" data-news-topic value="mobile"> الهواتف</label><label><input type="checkbox" data-news-topic value="software"> البرمجيات</label><label><input type="checkbox" data-news-topic value="security"> الأمن السيبراني</label><label><input type="checkbox" data-news-topic value="cloud"> الحوسبة السحابية</label><label><input type="checkbox" data-news-topic value="web"> الويب</label>
+        </div>
+      </fieldset>
+      <button type="button" id="newsSettingsSaveButton" class="modweeb-gen-btn primary" data-news-action="save">حفظ الإعدادات</button>
+    </section>
+    <section class="news-dashboard-panel" data-news-panel="sources" role="tabpanel" hidden>
+      <p id="newsSourcesHint" class="news-dashboard-help">يتم التحقق من قائمة النطاقات المعتمدة عند التحديث.</p>
+      <div class="news-source-form">
+        <label>اسم المصدر<input id="newsSourceName" type="text" maxlength="120" placeholder="مثال: أخبار التقنية"></label>
+        <label>رابط RSS أو Atom<input id="newsSourceUrl" type="url" dir="ltr" maxlength="2048" placeholder="https://example.com/feed.xml"></label>
+        <label>المجال<select id="newsSourceCategory"><option value="technology">التقنية</option><option value="ai">الذكاء الاصطناعي</option><option value="mobile">الهواتف</option><option value="software">البرمجيات</option><option value="security">الأمن السيبراني</option><option value="cloud">الحوسبة السحابية</option><option value="web">الويب</option></select></label>
+        <button type="button" id="newsAddSourceButton" class="modweeb-gen-btn secondary" data-news-action="add-source" disabled>تسجيل المصدر (غير مفعّل)</button>
+      </div>
+      <div id="newsList-sources" class="news-record-list"><p class="news-empty">اضغط تحديث لقراءة المصادر.</p></div>
+    </section>
+    <section class="news-dashboard-panel" data-news-panel="news" role="tabpanel" hidden><div id="newsList-news" class="news-record-list"><p class="news-empty">لا توجد أخبار بعد.</p></div></section>
+    <section class="news-dashboard-panel" data-news-panel="topics" role="tabpanel" hidden><div id="newsList-topics" class="news-record-list"><p class="news-empty">لا توجد موضوعات بعد.</p></div></section>
+    <section class="news-dashboard-panel" data-news-panel="articles" role="tabpanel" hidden><div id="newsList-articles" class="news-record-list"><p class="news-empty">لا توجد مقالات بعد.</p></div></section>
+    <section class="news-dashboard-panel" data-news-panel="runs" role="tabpanel" hidden>
+      <h4 class="news-dashboard-section-title">عمليات التنفيذ</h4><div id="newsList-runs" class="news-record-list"><p class="news-empty">لا توجد عمليات تشغيل بعد.</p></div>
+      <h4 class="news-dashboard-section-title">سجل الأحداث</h4><div id="newsList-logs" class="news-record-list"><p class="news-empty">لا توجد سجلات بعد.</p></div>
+    </section>
+  </div>
+  <div class="sheet-footer news-dashboard-footer">
+    <a class="modweeb-gen-btn secondary" href="https://article-generator-api.modweeb3.workers.dev/" target="_blank" rel="noopener noreferrer">تسجيل الدخول إلى Access</a>
+    <button type="button" class="modweeb-gen-btn primary" onclick="document.getElementById('newsDashboardRefresh').click()">تحديث الحالة</button>
+  </div>
+</div>
 
 </div><!-- /.modweeb-generator -->
 

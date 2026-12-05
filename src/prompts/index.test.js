@@ -17,30 +17,31 @@ describe('article prompt guidance', () => {
     expect(result.userPrompt).toContain('موضوع تجريبي');
   });
 
-  it('includes three distinct introduction paragraphs, a framed FAQ, a substantial conclusion, and nested sections for Manus', () => {
+  it('includes the mandatory two-paragraph introduction, opening note, TOC, per-section accordion, FAQ, and conclusion for Manus', () => {
     const compact = prompts.articleManus({ topic: 'بلوجر', mainKeyword: 'بلوجر', hasMark: true });
     expect(compact.systemPrompt.length + compact.userPrompt.length).toBeLessThan(4_500);
     for (const requirement of [
-      'ثلاث فقرات مقدمة', 'H1', 'heading h2 نصّه «الأسئلة الشائعة»', 'فقرة تمهيدية',
-      '4–5 أسئلة', 'فقرتين أو أكثر', 'children مصفوفة', 'answerChildren',
-      '<code>', 'استخدم mark باعتدال', 'لا تختلق URL', "<p class='pRef'>", 'htmlReady'
+      'المقدمة فقرتان فقط', 'heading واحد h1', 'toc واحد automatic', 'note واحدة info',
+      'أكورديوناً واحداً إلزامياً من النوع ac في نهاية القسم', 'heading h2 نصّه «الأسئلة الشائعة»',
+      '4–5 أسئلة', 'فقرتين', 'children وanswerChildren كمصفوفات عناصر مخطط متداخلة حقيقية', 'answerChildren', '<code>',
+      'استخدم mark باعتدال', 'لا تخترع URL', "<p class='pRef'>", 'htmlReady'
     ]) expect(compact.systemPrompt).toContain(requirement);
-    expect(compact.systemPrompt).not.toContain('فقرتان فقط للمقدمة');
-    expect(compact.systemPrompt).not.toContain('اقتباس blockquote بنمط s2 في كل قسم');
+    expect(compact.systemPrompt).not.toContain('ثلاث فقرات مقدمة');
     expect(compact.userPrompt).toContain('بلوجر');
   });
 
-  it('requires structural completeness without forcing quotes, alerts, steps, or accordions into every section', () => {
+  it('requires structural completeness while keeping non-structural elements context-sensitive', () => {
     const prompt = prompts.article({ topic: 'دليل عملي' }).systemPrompt;
-    expect(prompt).toContain('ثلاث فقرات مقدمة مترابطة ومتميزة');
+    expect(prompt).toContain('المقدمة فقرتان فقط');
+    expect(prompt).toContain('toc واحد بقيمة tocStyle: "automatic"');
+    expect(prompt).toContain('note واحدة noteStyle: "info"');
+    expect(prompt).toContain('أكورديوناً واحداً إلزامياً');
     expect(prompt).toContain('FAQ مستقل بمقدمة و4–5 أسئلة');
-    expect(prompt).toContain('عنوان H2 نصّه «الأسئلة الشائعة»');
-    expect(prompt).toContain('خاتمة وفقرتين أو أكثر');
-    expect(prompt).toContain('فقرة ختامية تربط الأسئلة بموضوع المقال');
-    expect(prompt).toContain('لا تفرض اقتباساً أو تنبيهاً أو أكورديوناً في كل قسم');
-    expect(prompt).not.toContain('blockquote واحداً على الأقل لكل قسم');
-    expect(prompt).not.toContain('accordion واحد إلزامي في نهاية كل H2');
-    expect(prompt).not.toContain('خطوات مرقمة مفيدة واحدة على الأقل');
+    expect(prompt).toContain('heading h2 نصه «الأسئلة الشائعة»');
+    expect(prompt).toContain('فقرة ربط ختامية');
+    expect(prompt).toContain('steps من 3–7 خطوات إلزامية عند شرح إجراء متسلسل حقيقي');
+    expect(prompt).toContain('الاقتباسات والتنبيهات والقوائم والملاحظات الإضافية');
+    expect(prompt).not.toContain('ثلاث فقرات مقدمة');
   });
 
   it('respects disabled feature options instead of overriding them as mandatory', () => {
@@ -51,13 +52,16 @@ describe('article prompt guidance', () => {
       hasMark: false, hasAccordionVariants: false, hasCode: false,
     }).systemPrompt;
     for (const optionRule of [
-      'خيار H3 معطّل', 'خيار القوائم معطّل', 'خيار الخطوات معطّل',
-      'خيار الاقتباس معطّل', 'خيار التنبيهات معطّل', 'خيار التمويه معطّل', 'خيار كتل الأكواد معطّل'
+      'خيار H3 معطّل', 'خيار القوائم معطّل', 'خيار الخطوات الاختياري معطّل', 'خيار الاقتباس معطّل',
+      'خيار التنبيهات معطّل', 'خيار التمويه معطّل', 'خيار كتل الأكواد معطّل',
+      'خيار تنويعات الأكورديون الاختيارية معطّل'
     ]) expect(prompt).toContain(optionRule);
     expect(prompt).not.toContain('أدرج 2–4 عناوين H3');
     expect(prompt).not.toContain('أدرج عنصر blockquote واحداً على الأقل لكل قسم');
     expect(prompt).not.toContain('أضف keyPoints إلزاماً');
-    expect(prompt).not.toContain('أكورديون نهاية كل H2');
+    expect(prompt).toContain('يبقى أكورديون ac الإلزامي في نهاية كل H2');
+    expect(prompt).toContain('تبقى ملاحظة info الافتتاحية الإلزامية');
+    expect(prompt).toContain('تبقى المقدمة فقرتين، dropcap ثم normal');
     expect(prompt).toContain('ضع المصطلحات التقنية الإنجليزية والأرقام التقنية داخل <code>');
   });
 
@@ -66,23 +70,23 @@ describe('article prompt guidance', () => {
     expect(prompt).toContain('لا تختلق قيماً');
     expect(prompt).toContain('لا تفرض عدداً');
     expect(prompt).toContain('لا تختلق اسم جهة أو عنوان صفحة أو URL');
-    expect(prompt).toContain("rel=\"nofollow noreferrer noopener\"");
+    expect(prompt).toContain("rel='nofollow noreferrer noopener'");
     expect(prompt).toContain('قبل كل قائمة مرقمة أو منقطة أو جدول');
-    expect(prompt).toContain('لا تنشئ محتوى عامّاً لمجرد ملء قالب');
+    expect(prompt).toContain('لا تنشئ محتوى عاماً لمجرد ملء القالب');
   });
 
   it('documents real nesting in accordion groups and FAQ answers', () => {
     const prompt = prompts.article({ topic: 'موضوع تقني' }).systemPrompt;
-    expect(prompt).toContain('children داخل accordion/spoiler/accordionGroup');
+    expect(prompt).toContain('children مصفوفة عناصر مخطط داخل accordion/spoiler/accordionGroup');
     expect(prompt).toContain('accordions[].children');
     expect(prompt).toContain('faqItems[].answerChildren');
-    expect(prompt).toContain('تداخل حقيقي');
+    expect(prompt).toContain('تداخل JSON:');
     expect(prompt).toContain('لا تضع HTML كتلياً خاماً داخل content');
   });
 
   it('keeps titles and headings free of markup while preserving body formatting guidance', () => {
     const prompt = prompts.article({ topic: 'eSIM', hasCode: true }).systemPrompt;
-    expect(prompt).toContain('title وH1 نصاً عادياً بلا أي وسم HTML');
+    expect(prompt).toContain('title وH1 نص عادي بلا HTML');
     expect(prompt).toContain('التنسيقات inline الآمنة');
     expect(prompt).toContain('لا تضع HTML في title أو H1/H2/H3');
     expect(prompt).toContain('ضع المصطلحات التقنية الإنجليزية والأرقام التقنية داخل <code> في فقرات المتن عند فائدته');

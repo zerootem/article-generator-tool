@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker, { createManusTask, getManusTaskStatus, validateGeneratePayload, validateManusPayload, type WorkerEnv } from './index';
+import { validateNewsSource } from './news-automation';
 
 const allowedOrigin = 'https://zerootem.github.io';
 const baseEnv: WorkerEnv = {
@@ -458,5 +459,141 @@ describe('Manus Lite task flow', () => {
       AI_RATE_LIMITER: { limit: async () => ({ success: true }) },
     }, { access: { aud: 'test-audience', getIdentity: async () => ({ email: owner }) } });
     expect(await response.json()).toMatchObject({ manusConfigured: false, manusVerification: 'invalid' });
+  });
+});
+
+
+describe('Workers AI routes', () => {
+  const access = { access: { aud: 'test-audience', getIdentity: async () => ({ email: 'owner@example.com' }) } };
+  const settings = new Map<string, string>();
+  const env = (run: (model: string, input: Record<string, unknown>) => Promise<unknown> = async () => ({ response: 'نتيجة عربية' })): WorkerEnv => ({
+    ...baseEnv,
+    AI: { run },
+    AI_SETTINGS: {
+      get: async <T = unknown>(key: string, type?: 'json') => {
+        const value = settings.get(key);
+        if (value === undefined) return null;
+        return (type === 'json' ? JSON.parse(value) : value) as T;
+      },
+      put: async (key: string, value: string) => { settings.set(key, value); },
+    },
+    AI_RATE_LIMITER: { limit: async () => ({ success: true }) },
+    WORKERS_AI_ALLOWED_MODELS: '["@cf/meta/llama-3.3-70b-instruct-fp8-fast"]',
+  });
+  const request = (path: string, body?: unknown) => new Request(`https://worker.example${path}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { Origin: allowedOrigin, ...(body === undefined ? {} : { 'Content-Type': 'text/plain;charset=UTF-8' }) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+
+  it('routes authenticated inference through the binding and restricts the result to the allowed origin', async () => {
+    const run = vi.fn(async () => ({ response: 'النص' }));
+    const response = await worker.fetch(request('/api/workers-ai/generate', {
+      systemPrompt: 'قواعد', userPrompt: 'موضوع', model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    }), env(run), access);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(allowedOrigin);
+    expect(await response.json()).toMatchObject({ text: 'النص', model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast' });
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('generates with the server default without KV and accepts max-sized Arabic prompts', async () => {
+    const run = vi.fn(async () => ({ response: 'تم التوليد' }));
+    const envWithoutKv = env(run);
+    envWithoutKv.AI_SETTINGS = undefined;
+    const response = await worker.fetch(request('/api/workers-ai/generate', {
+      systemPrompt: 'ق'.repeat(18_000), userPrompt: 'م'.repeat(2_000),
+    }), envWithoutKv, access);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ text: 'تم التوليد', model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast' });
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires Access and rate limits test inference', async () => {
+    const unauthorized = await worker.fetch(request('/api/workers-ai/test', {}), env(), undefined);
+    expect(unauthorized.status).toBe(401);
+    const limitedEnv = env();
+    limitedEnv.AI_RATE_LIMITER = { limit: async () => ({ success: false }) };
+    const limited = await worker.fetch(request('/api/workers-ai/test', {}), limitedEnv, access);
+    expect(limited.status).toBe(429);
+    expect(await limited.json()).toEqual({ error: 'rate_limited' });
+  });
+
+  it('reports default-model inference as available without KV but disables saved-model settings', async () => {
+    const envWithoutKv = env();
+    envWithoutKv.AI_SETTINGS = undefined;
+    const status = await worker.fetch(request('/api/admin/status'), envWithoutKv, access);
+    expect(await status.json()).toMatchObject({ workersAiConfigured: true, workersAiSettingsAvailable: false });
+    const test = await worker.fetch(request('/api/workers-ai/test', {}), envWithoutKv, access);
+    expect(test.status).toBe(200);
+    expect(await test.json()).toMatchObject({ ok: true, model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast' });
+  });
+
+  it('reports Workers AI availability and preserves its model when saving the legacy model', async () => {
+    settings.set('settings', JSON.stringify({ workersAiModel: '@cf/meta/llama-3.3-70b-instruct-fp8-fast' }));
+    const status = await worker.fetch(request('/api/admin/status'), env(), access);
+    expect(await status.json()).toMatchObject({
+      workersAiConfigured: true,
+      workersAiSettingsAvailable: true,
+      workersAiModels: ['@cf/meta/llama-3.3-70b-instruct-fp8-fast'],
+      workersAiCurrentModel: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    });
+    const adminEnv = env();
+    adminEnv.AI_MODEL = 'gpt-4.1-mini';
+    adminEnv.AI_ALLOWED_MODELS = '["gpt-4.1-mini"]';
+    const saveLegacy = await worker.fetch(request('/api/admin/settings', { model: 'gpt-4.1-mini' }), adminEnv, access);
+    expect(saveLegacy.status).toBe(200);
+    expect(JSON.parse(settings.get('settings') || '{}').workersAiModel).toBe('@cf/meta/llama-3.3-70b-instruct-fp8-fast');
+    const saveWorkers = await worker.fetch(request('/api/admin/workers-ai/settings', { model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast' }), adminEnv, access);
+    expect(saveWorkers.status).toBe(200);
+  });
+});
+
+describe('news automation security gates', () => {
+  const access = { access: { aud: 'test-audience', getIdentity: async () => ({ email: 'owner@example.com' }) } };
+  const request = (path: string, method: 'GET' | 'POST' = 'GET') => new Request(`https://worker.example${path}`, {
+    method, headers: { Origin: allowedOrigin, ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}) },
+    ...(method === 'POST' ? { body: '{}' } : {}),
+  });
+
+  it('requires the existing owner Access identity for every automation route', async () => {
+    const response = await worker.fetch(request('/api/admin/news-automation/status'), baseEnv);
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: 'unauthorized' });
+  });
+
+  it('fails closed with CORS when the D1 binding has not been configured', async () => {
+    const response = await worker.fetch(request('/api/admin/news-automation/status'), baseEnv, access);
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(allowedOrigin);
+    expect(await response.json()).toEqual({ error: 'automation_database_not_configured' });
+  });
+
+  it('serves bounded automation lists only through the authenticated route', async () => {
+    const bind = vi.fn(function (this: { bound?: unknown }, value: unknown) { this.bound = value; return this; });
+    const all = vi.fn(async function (this: { bound?: unknown }) {
+      return { results: [{ id: 'news-1', title: 'Trusted release', requestedLimit: this.bound }] };
+    });
+    const statement = { bound: undefined as unknown, bind, all, first: async () => null, run: async () => ({ success: true }) };
+    const db = { prepare: vi.fn(() => statement) } as unknown as WorkerEnv['AUTOMATION_DB'];
+    const env: WorkerEnv = { ...baseEnv, AUTOMATION_DB: db };
+    const unauthorized = await worker.fetch(request('/api/admin/news-automation/news'), env);
+    expect(unauthorized.status).toBe(401);
+
+    const response = await worker.fetch(request('/api/admin/news-automation/news?limit=500'), env, access);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ news: [{ id: 'news-1', requestedLimit: 100 }], limit: 100 });
+    expect(bind).toHaveBeenCalledWith(100);
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(allowedOrigin);
+  });
+
+  it('accepts only HTTPS feeds on the exact configured host allowlist', () => {
+    const env: WorkerEnv = { ...baseEnv, AUTOMATION_SOURCE_HOSTS: 'feeds.example.com,news.example.org' };
+    const valid = { name: 'Trusted tech feed', url: 'https://feeds.example.com/rss.xml', category: 'technology', format: 'rss' };
+    expect(validateNewsSource(valid, env)).toMatchObject({ name: valid.name, url: valid.url, category: valid.category, format: 'rss' });
+    expect(validateNewsSource({ ...valid, url: 'http://feeds.example.com/rss.xml' }, env)).toBeNull();
+    expect(validateNewsSource({ ...valid, url: 'https://sub.feeds.example.com/rss.xml' }, env)).toBeNull();
+    expect(validateNewsSource({ ...valid, url: 'https://127.0.0.1/rss.xml' }, env)).toBeNull();
+    expect(validateNewsSource({ ...valid, url: 'https://feeds.example.com/rss.xml', category: 'unknown' }, env)).toBeNull();
   });
 });
