@@ -345,6 +345,23 @@ describe('normalizeArticleSections', () => {
     expect(result?.sections.find((section) => section.type === 'heading' && section.headingLevel === 'h1')?.content).toBe('عنوان eSIM');
   });
 
+  it('removes code and HTML tags from every heading level, not only H1', () => {
+    const result = normalizeArticleSections({ sections: [
+      { type: 'heading', headingLevel: 'h2', content: 'ما هي شريحة <code>eSIM</code>؟' },
+      { type: 'heading', headingLevel: 'h3', content: 'دعم <code>stc</code> و<strong>المنافسون</strong>' },
+      { type: 'heading', headingLevel: 'h4', content: 'عنوان &lt;code&gt;5G&lt;/code&gt; آمن' },
+      { type: 'paragraph', content: 'نص يسمح بـ <code>eSIM</code> داخل الفقرة.' },
+    ] }, { topic: 'eSIM', hasH4: true });
+    const headings = (result?.sections || []).filter((section) => section.type === 'heading');
+    expect(headings.map((section) => section.content)).toEqual([
+      'ما هي شريحة eSIM؟',
+      'دعم stc والمنافسون',
+      'عنوان 5G آمن',
+    ]);
+    for (const section of headings) expect(section.content).not.toMatch(/<[^>]+>/);
+    expect(result?.sections.find((section) => section.type === 'paragraph')?.content).toContain('<code>eSIM</code>');
+  });
+
   it('normalizes genuinely nested accordion, accordion-group, and FAQ answer content', () => {
     const url = 'https://example.org/manual';
     const result = normalizeArticleSections({ sections: [

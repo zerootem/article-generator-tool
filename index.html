@@ -94,8 +94,8 @@
 <script src="/vendor/dompurify-3.4.18.min.js"
         integrity="sha256-gFPuKmoJ+dUPf81vt/BwcvUsfz+pqhIUfKtP6vZe6XA="
         crossorigin="anonymous" defer></script>
-        
-        
+
+
 
 
 
@@ -107,7 +107,7 @@
 
 <!-- ============================================================
      02 | شريط الحالة العلوي (Sticky- تم نقله)
-     ============================================================ -->     	
+     ============================================================ -->
 
 
 <!-- ============================================================
@@ -118,11 +118,11 @@
     <div class="modweeb-gen-header-actions">
 
       <!-- 03.1 | أزرار أيقونية دائرية -->
-      	
+
       <button class="modweeb-translate-btn" id="darkModeToggle" title="وضع العرض" type="button" aria-label="Toggle theme" aria-expanded="false">
         <svg viewBox="0 0 24 24" id="darkModeIcon"><path d='M2.03 12.42C2.39 17.57 6.76 21.76 11.99 21.99C15.68 22.15 18.98 20.43 20.96 17.72C21.78 16.61 21.34 15.87 19.97 16.12C19.3 16.24 18.61 16.29 17.89 16.26C13 16.06 9 11.97 8.98 7.14C8.97 5.84 9.24 4.61 9.73 3.49C10.27 2.25 9.62 1.66 8.37 2.19C4.41 3.86 1.7 7.85 2.03 12.42Z'/></svg>
       </button>
-      
+
       <button class="modweeb-translate-btn" id="modweebTranslateBtn" title="ترجمة الواجهة" type="button" aria-label="Translate">
         <svg viewBox="0 0 24 24"><path d="M3 5H15M9 3V5M10.0482 14.5C8.52083 12.9178 7.28073 11.0565 6.41187 9M12.5 18H19.5M11 21L16 11L21 21M12.7511 5C11.7831 10.7702 8.06969 15.6095 3 18.129"/></svg>
       </button>
@@ -136,7 +136,7 @@
       </button>
 
       <!-- 03.2 | أزرار نصية رئيسية -->
-      	
+
       <button onclick="openAIPopup()" class="modweeb-gen-btn primary header-action-btn" id="aiBtn" title="توليد بالذكاء الاصطناعي">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8H8V16H16V8Z"/><path d="M5 22C6.65 22 8 20.65 8 19V16H5C3.35 16 2 17.35 2 19C2 20.65 3.35 22 5 22Z"/><path d="M5 8H8V5C8 3.35 6.65 2 5 2C3.35 2 2 3.35 2 5C2 6.65 3.35 8 5 8Z"/><path d="M16 8H19C20.65 8 22 6.65 22 5C22 3.35 20.65 2 19 2C17.35 2 16 3.35 16 5V8Z"/><path d="M19 22C20.65 22 22 20.65 22 19C22 17.35 20.65 16 19 16H16V19C16 20.65 17.35 22 19 22Z"/></svg>
         <span class="hbtn-label">AI</span>
@@ -276,9 +276,42 @@
         <p class="ai-gen-help"><a href="https://article-generator-api.modweeb3.workers.dev/" target="_blank" rel="noopener noreferrer">فتح تسجيل الدخول إلى Cloudflare Access</a> إذا لم تكن الجلسة مسجلة في هذا المتصفح.</p>
       </div>
       <details id="aiCloudProviderPanel" class="ai-gen-subcard" open>
-        <summary class="ai-gen-subcard-title">مزوّد API النشط</summary>
+        <summary class="ai-gen-subcard-title">مزوّد API: النموذج والمفتاح</summary>
+        <label for="aiagentActiveProviderSelect" class="ai-gen-help">المزوّد النشط</label>
         <select id="aiagentActiveProviderSelect" class="ai-gen-select"></select>
-        <p class="ai-gen-help">يُستخدم هذا الاختيار عند تحديد «مزوّد API». أدخل معرّف النموذج أدناه، واستخدم مفتاحًا محليًا مشفرًا أو مفتاحًا محفوظًا في خزنة Cloudflare.</p>
+        <p class="ai-gen-help">اختر المزوّد؛ تظهر حقول نموذجه ومفتاحه أدناه. المفتاح المحلي اختياري إذا كان محفوظًا في خزنة Cloudflare، ولا يُعاد أي مفتاح إلى المتصفح من الخادم.</p>
+        <div id="aiCloudKeysPanel" class="ai-cloud-keys-panel">
+          <div id="aiAgentLockScreen" style="
+  display:flex; flex-direction:column; gap:10px;
+  padding:16px; margin:10px 0;
+  border:1px dashed var(--contentL); border-radius:10px;
+  background:var(--contentBa);
+">
+  <div style="font-weight:400; font-size:11px; color:var(--bodyC)">
+     حماية المفاتيح بكلمة مرور
+  </div>
+  <div style="font-size:10px; color:var(--notifC); line-height:1.6">
+    تُشفَّر مفاتيحك بكلمة مرور خاصة بك. لن تُخزَّن الكلمة أبداً ,
+    إذا فقدتها، ستحتاج لإدخال المفاتيح من جديد.
+  </div>
+  <input type="password" id="aiAgentPwdInput"
+         placeholder="كلمة المرور (8 أحرف على الأقل)"
+         style="width:100%;padding:4px 10px;border:1px solid var(--contentL);
+                border-radius:5px;background:var(--contentB);color:var(--bodyC)">
+  <input type="password" id="aiAgentPwdConfirm"
+         placeholder="تأكيد كلمة المرور (فقط عند الإنشاء)"
+         style="width:100%;padding:4px 10px;border:1px solid var(--contentL);
+                border-radius:8px;background:var(--contentB);color:var(--bodyC)">
+  <div id="aiAgentLockMsg" style="font-size:11px; text-align:center; min-height:16px"></div>
+  <button type="button" id="aiAgentUnlockBtn"
+          class="modweeb-gen-btn primary"
+          style="width:100%; height:38px; justify-content:center">
+    إنشاء كلمة المرور
+  </button>
+</div>
+          <div class="aiagent-provider" id="aiagentProvider"></div>
+          <div class="aiagent-status" id="aiagentStatus"></div>
+        </div>
       </details>
       <details id="aiWorkerPanel" class="ai-gen-subcard" hidden>
         <summary class="ai-gen-subcard-title">الخادم الآمن</summary>
@@ -340,45 +373,7 @@
         <p class="ai-gen-help">نماذج DeepSeek هنا تعمل عبر Puter ولا تحتاج مفتاح DeepSeek. قد يتطلب الاستخدام حساب Puter؛ الحصة المجانية والرسوم المحتملة تخص حساب المستخدم وتوافر النموذج يتغير.</p>
       </details>
     </section>
-    <details class="ai-gen-subcard" id="aiCloudKeysAccordion">
-      <summary class="ai-gen-subcard-title">مفاتيح مزودي API وحالة الحفظ</summary>
-      <div class="ai-cloud-keys-content">
-        <p id="aiProviderKeysHelp" class="ai-gen-help">يمكن ترك المفتاح المحلي فارغًا إذا كان مفتاح هذا المزوّد محفوظًا في خزنة Cloudflare. مفتاح Manus مستقل ولا يُدخل هنا.</p>
-        <p id="aiModelRouteHelp" class="ai-gen-help">معرّف النموذج الخاص بكل تبويب يُستخدم في وضع «مزوّد API». مسار Worker العام يستخدم النموذج المضبوط في الخادم، وManus Lite يستخدم ملفًا مستقلاً.</p>
-    <div class="aiagent-tabs" id="aiagentTabs"></div>
-    <div id="aiAgentLockScreen" style="
-  display:flex; flex-direction:column; gap:10px;
-  padding:16px; margin:10px 0;
-  border:1px dashed var(--contentL); border-radius:10px;
-  background:var(--contentBa);
-">
-  <div style="font-weight:400; font-size:11px; color:var(--bodyC)">
-     حماية المفاتيح بكلمة مرور
-  </div>
-  <div style="font-size:10px; color:var(--notifC); line-height:1.6">
-    تُشفَّر مفاتيحك بكلمة مرور خاصة بك. لن تُخزَّن الكلمة أبداً , 
-    إذا فقدتها، ستحتاج لإدخال المفاتيح من جديد.
-  </div>
-  <input type="password" id="aiAgentPwdInput" 
-         placeholder="كلمة المرور (8 أحرف على الأقل)" 
-         style="width:100%;padding:4px 10px;border:1px solid var(--contentL);
-                border-radius:5px;background:var(--contentB);color:var(--bodyC)">
-  <input type="password" id="aiAgentPwdConfirm" 
-         placeholder="تأكيد كلمة المرور (فقط عند الإنشاء)" 
-         style="width:100%;padding:4px 10px;border:1px solid var(--contentL);
-                border-radius:8px;background:var(--contentB);color:var(--bodyC)">
-  <div id="aiAgentLockMsg" style="font-size:11px; text-align:center; min-height:16px"></div>
-  <button type="button" id="aiAgentUnlockBtn" 
-          class="modweeb-gen-btn primary" 
-          style="width:100%; height:38px; justify-content:center">
-    إنشاء كلمة المرور
-  </button>
-</div>
-    <div class="aiagent-provider" id="aiagentProvider"></div>
-
-    <div class="aiagent-status" id="aiagentStatus"></div>
-      </div>
-    </details>
+    <p class="ai-settings-note">المفاتيح المحلية تُشفَّر في هذا المتصفح فقط، وأزرار الاختبار والحفظ تظهر مع مسار «مزوّد API» وحده. مسارا Manus Lite وWorkers AI يستخدمان أسرار الخادم ولا يحتاجان مفتاحًا هنا.</p>
   </div>
   <div class="sheet-footer ai-agent-settings-footer" style="gap:6px;flex-wrap:wrap">
     <button type="button" id="aiSettingsBackBtn" class="sheet-back-footer-btn" onclick="aiHeaderBack()" aria-label="العودة إلى توليد المقال" title="العودة إلى التوليد"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg><span>رجوع للتوليد</span></button>
@@ -1021,6 +1016,16 @@
   </div>
   <div id="aiGeneratePanel" class="sheet-body ai-popup-panel active" role="region" aria-label="إعدادات إنشاء المقال">
 
+    <div class="ai-quick-summary" id="aiQuickSummary" aria-label="ملخص إعدادات التوليد الحالية">
+      <button type="button" class="ai-summary-chip is-action" onclick="window.setAIPopupTab('settings')" title="فتح إعدادات النموذج والمسار">
+        <span class="ai-summary-label">المسار</span><strong id="aiSummaryMode">مزوّد API</strong>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+      </button>
+      <span class="ai-summary-chip"><span class="ai-summary-label">الحجم</span><strong id="aiSummarySize">متوسط</strong></span>
+      <span class="ai-summary-chip"><span class="ai-summary-label">اللغة</span><strong id="aiSummaryLang">عربي</strong></span>
+      <span class="ai-summary-chip"><span class="ai-summary-label">البنية</span><strong>7 إلزامية</strong></span>
+    </div>
+
     <details class="ai-form-section" open>
       <summary class="ai-form-section-title">الموضوع ومحتوى المقال</summary>
       <div class="ai-form-section-content">
@@ -1572,9 +1577,9 @@
   <div class="unified-toolbar unified-controls-toolbar" id="unifiedToolbar" aria-label="شريط التحكم">
 
     <!-- 25.1.1 | تراجع وتقدم -->
-    	
+
         <!--  تم نقل الأزرار -->
-    
+
 
     <!-- 25.1.2 | عناصر المقال + المعاينة + المسح -->
     <div class="unified-tool-group">
@@ -1588,7 +1593,7 @@
 </button>
       <button class="unified-tool unified-toggle-elements" type="button" data-unified-action="clear" title="مسح المقال">
   <svg class="iconax" viewBox="0 0 24 24" stroke-width="1.5"><path d="M4 7h16"/><path d="m9 7 .7-2.2A1.2 1.2 0 0 1 10.8 4h2.4a1.2 1.2 0 0 1 1.1.8L15 7"/><path d="m6 7 .7 12a1.2 1.2 0 0 0 1.2 1.1h8.2a1.2 1.2 0 0 0 1.2-1.1L18 7"/></svg>
-  
+
 </button>
       <button class="unified-tool unified-toggle-elements" type="button" id="unifiedHideEditorBtn" title="إخفاء المحرر" aria-pressed="true">
   <svg class="iconax" viewBox="0 0 24 24" stroke-width="1.5"><path d="m3 3 18 18"/><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a18.2 18.2 0 0 1-3.4 4.5M6.3 6.3C3.5 8.2 2 12 2 12s3.5 7 10 7a9.8 9.8 0 0 0 3.7-.7"/></svg>
@@ -1671,7 +1676,7 @@
   <button class="unified-copy-btn" type="button" id="unifiedCopyEditorBtn" title="نسخ كود المحرر">
     <svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
   </button>
-  
+
         </div>
         <span>محرر HTML</span>
       </div>
@@ -1744,13 +1749,8 @@
       <button type="button" class="sheet-close-btn" onclick="closeSheet('newsAutomationSheet')" aria-label="إغلاق"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     </div>
   </div>
-  <div class="sheet-body news-dashboard-body">
+  <div class="news-dashboard-toolbar">
     <div id="newsDashboardMessage" class="news-dashboard-message" role="status" aria-live="polite" hidden></div>
-    <div class="news-dashboard-notice">
-      <strong id="newsPipelineBadge">لم يتم التحقق</strong>
-      <p id="newsDashboardNotice">اتصل بالخادم لقراءة حالة D1. التشغيل الآلي والنشر إلى Blogger معطّلان.</p>
-      <a id="newsDashboardAccessLink" href="https://article-generator-api.modweeb3.workers.dev/" target="_blank" rel="noopener noreferrer">فتح تسجيل الدخول الآمن إلى Cloudflare Access</a>
-    </div>
     <div class="news-dashboard-tabs" role="tablist" aria-label="أقسام إدارة الأخبار">
       <button type="button" class="news-dashboard-tab active" role="tab" aria-selected="true" data-news-tab="overview">نظرة عامة</button>
       <button type="button" class="news-dashboard-tab" role="tab" aria-selected="false" data-news-tab="settings">الإعدادات</button>
@@ -1759,6 +1759,13 @@
       <button type="button" class="news-dashboard-tab" role="tab" aria-selected="false" data-news-tab="topics">الموضوعات</button>
       <button type="button" class="news-dashboard-tab" role="tab" aria-selected="false" data-news-tab="articles">المقالات</button>
       <button type="button" class="news-dashboard-tab" role="tab" aria-selected="false" data-news-tab="runs">السجل</button>
+    </div>
+  </div>
+  <div class="sheet-body news-dashboard-body">
+    <div class="news-dashboard-notice">
+      <strong id="newsPipelineBadge">لم يتم التحقق</strong>
+      <p id="newsDashboardNotice">اتصل بالخادم لقراءة حالة D1. التشغيل الآلي والنشر إلى Blogger معطّلان.</p>
+      <a id="newsDashboardAccessLink" href="https://article-generator-api.modweeb3.workers.dev/" target="_blank" rel="noopener noreferrer">فتح تسجيل الدخول الآمن إلى Cloudflare Access</a>
     </div>
     <section class="news-dashboard-panel active" data-news-panel="overview" role="tabpanel">
       <div class="news-dashboard-metrics">

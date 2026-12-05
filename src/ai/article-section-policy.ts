@@ -62,27 +62,43 @@ const SECTION_FIELDS: Record<string, string[]> = {
 };
 const REQUIRED_POST_REFERENCE = "<!--[ Post Reference paragraph ]--><p class='pRef'>المصدر: ModWeeb<br>تم إعداد وتنسيق المقال عبر ModWeeb AI</p>";
 
-/** Return a display-safe title string, never inline HTML. */
-export function normalizeArticleTitle(value: unknown): string {
-  let title = String(value ?? '').trim();
-  for (let pass = 0; pass < 2; pass += 1) {
-    title = title
-      .replace(/&lt;(\/?)\s*([a-z][\w-]*)\b[^&]*?&gt;/gi, ' ')
-      .replace(/&amp;(lt|gt|quot|#39|nbsp);/gi, '&$1;')
-      .replace(/&lt;|&#0*60;|&#x0*3c;/gi, '<')
-      .replace(/&gt;|&#0*62;|&#x0*3e;/gi, '>')
-      .replace(/&quot;|&#0*34;|&#x0*22;/gi, '"')
-      .replace(/&#0*39;|&#x0*27;|&apos;/gi, "'")
-      .replace(/&amp;/gi, '&');
-  }
-  return title
+function decodeHeadingEntities(value: string): string {
+  return value
+    .replace(/&nbsp;|&#0*160;|&#x0*a0;/gi, ' ')
+    .replace(/&lt;|&#0*60;|&#x0*3c;/gi, '<')
+    .replace(/&gt;|&#0*62;|&#x0*3e;/gi, '>')
+    .replace(/&quot;|&#0*34;|&#x0*22;/gi, '"')
+    .replace(/&#0*39;|&#x0*27;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_match, code: string) => {
+      const point = Number(code);
+      return point >= 0 && point <= 0x10ffff ? String.fromCodePoint(point) : ' ';
+    })
+    .replace(/&#x([\da-f]+);/gi, (_match, code: string) => {
+      const point = parseInt(code, 16);
+      return point >= 0 && point <= 0x10ffff ? String.fromCodePoint(point) : ' ';
+    })
+    .replace(/&amp;/gi, '&');
+}
+
+/** Return a display-safe heading string: decoded, tag-free, and never inline HTML. */
+export function normalizeHeadingText(value: unknown, maxLength = 240): string {
+  let text = String(value ?? '');
+  // Two decode passes also catch double-escaped tags such as &amp;lt;code&amp;gt;.
+  for (let pass = 0; pass < 2; pass += 1) text = decodeHeadingEntities(text);
+  return text
     .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<\/?[a-z][\w:-]*(?:\s[^<>]*?)?\s*\/?>/gi, ' ')
-    .replace(/[<>]/g, ' ')
+    .replace(/<\/?[a-z][\w:-]*(?:\s[^<>]*?)?\s*\/?>/gi, '')
     .replace(/[\u200B-\u200D\uFEFF]/g, '')
     .replace(/\s+/g, ' ')
+    .replace(/\s+([،؛,.!?؟:])/g, '$1')
     .trim()
-    .slice(0, 180);
+    .slice(0, maxLength)
+    .trim();
+}
+
+/** Return a display-safe title string, never inline HTML. */
+export function normalizeArticleTitle(value: unknown): string {
+  return normalizeHeadingText(value, 180);
 }
 
 function isRecord(value: unknown): value is RecordValue {
@@ -295,10 +311,12 @@ function copyKnownFields(section: RecordValue, type: string, urls: Set<string>, 
     }
     if (['content','metaDescription','subtitle','headingBefore','headingAfter','dropCapChar','refSource','tocLabel','noteTitle','alertTitle','quoteAuthor','summary','spoilerBlurText','codeContent','codeComment','codeSource','codeLines','tabHtml','tabHtmlSource','tabCss','tabCssSource','tabJs','tabJsSource','tabJson','tabJsonSource','inlineCode','kbdText','markText','markBefore','markAfter','imageAlt','caption','linkText','buttonText','fileName','fileSize','audioTitle','relatedTitle','relatedAutoLabel','relatedDataLabel','videoHeight'].includes(key)) {
       if (typeof value === 'string' && ((key !== 'audioTitle' && key !== 'relatedDataLabel') || inputContains(value, sourceText))) {
-        result[key] = type === 'paragraph' && key === 'content' && value === REQUIRED_POST_REFERENCE
-          ? REQUIRED_POST_REFERENCE
-          : ['content','summary','spoilerBlurText'].includes(key) ? sanitizeInlineHtml(value, urls)
-            : ['refSource','tocLabel','quoteAuthor','markText','caption','linkText','buttonText','fileName','fileSize','relatedTitle','relatedAutoLabel'].includes(key) ? sanitizePlainText(value, urls) : value;
+        result[key] = type === 'heading' && key === 'content'
+          ? normalizeHeadingText(value)
+          : type === 'paragraph' && key === 'content' && value === REQUIRED_POST_REFERENCE
+            ? REQUIRED_POST_REFERENCE
+            : ['content','summary','spoilerBlurText'].includes(key) ? sanitizeInlineHtml(value, urls)
+              : ['refSource','tocLabel','quoteAuthor','markText','caption','linkText','buttonText','fileName','fileSize','relatedTitle','relatedAutoLabel'].includes(key) ? sanitizePlainText(value, urls) : value;
       }
       continue;
     }
@@ -383,7 +401,8 @@ function copyKnownFields(section: RecordValue, type: string, urls: Set<string>, 
   if (type === 'heading' && result.headingLevel === 'h3' && options.hasH3 === false) return null;
   if (type === 'heading' && ['h4', 'h5', 'h6'].includes(String(result.headingLevel)) && options.hasH4 === false) return null;
   if (type === 'paragraph' && !text(result.content)) return null;
-  if (type === 'heading' && result.headingLevel === 'h1') result.content = normalizeArticleTitle(result.content);
+  // Headings are plain-text slots in the exported HTML; never let inline tags such as <code> reach H1–H6.
+  if (type === 'heading') result.content = normalizeHeadingText(result.content);
   if (type === 'blockquote') {
     const quote = text(result.content);
     if (!quote) return null;

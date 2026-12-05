@@ -1,6 +1,6 @@
 import { adjustRangesAfterEdit, findActiveRange, type EditorRange } from './editor/ranges';
 import { workerAI } from './ai/worker-client';
-import { normalizeArticleSections, normalizeArticleTitle } from './ai/article-section-policy';
+import { normalizeArticleSections, normalizeArticleTitle, normalizeHeadingText } from './ai/article-section-policy';
 import { analyzeArticleHtml, analyzeArticleSections } from './ai/article-output';
 import './prompts/index.js';
 import { installArticleAssistant } from './ai/article-assistant';
@@ -68,6 +68,7 @@ declare global {
     modweebPrompts?: Record<string, unknown>;
     modweebNormalizeArticleSections?: typeof normalizeArticleSections;
     modweebNormalizeArticleTitle?: typeof normalizeArticleTitle;
+    modweebNormalizeHeadingText?: typeof normalizeHeadingText;
     modweebAnalyzeArticleHtml?: typeof analyzeArticleHtml;
     modweebAnalyzeArticleSections?: typeof analyzeArticleSections;
   }
@@ -84,6 +85,7 @@ installNewsAutomationDashboard(workerAI);
 (window as any).modweebAI?.refreshModeUI?.();
 window.modweebNormalizeArticleSections = normalizeArticleSections;
 window.modweebNormalizeArticleTitle = normalizeArticleTitle;
+window.modweebNormalizeHeadingText = normalizeHeadingText;
 window.modweebAnalyzeArticleHtml = analyzeArticleHtml;
 window.modweebAnalyzeArticleSections = analyzeArticleSections;
 
@@ -91,6 +93,26 @@ const providerNames: Record<string, string> = {
   openai: 'OpenAI', gemini: 'Gemini', claude: 'Claude', openrouter: 'OpenRouter', groq: 'Groq', mistral: 'Mistral', deepseek: 'DeepSeek',
 };
 const formatNumber = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? new Intl.NumberFormat('ar').format(value) : '—';
+
+const generationModeLabels: Record<string, string> = {
+  cloud: 'مزوّد API', worker: 'Worker', 'workers-ai': 'Workers AI', manus: 'Manus Lite', puter: 'Puter',
+};
+function updateGenerationSummary(): void {
+  const select = (id: string) => document.getElementById(id) as HTMLSelectElement | null;
+  const mode = select('aiGenerationMode')?.value || 'puter';
+  const size = select('aiSize');
+  const language = select('aiLanguage');
+  const modeLabel = document.getElementById('aiSummaryMode');
+  const sizeLabel = document.getElementById('aiSummarySize');
+  const languageLabel = document.getElementById('aiSummaryLang');
+  if (modeLabel) modeLabel.textContent = generationModeLabels[mode] || mode;
+  if (sizeLabel) sizeLabel.textContent = (size?.selectedOptions[0]?.textContent || 'متوسط').split('(')[0].trim();
+  if (languageLabel) languageLabel.textContent = language?.value === 'en' ? 'English' : 'عربي';
+}
+['aiSize', 'aiLanguage'].forEach((id) => {
+  document.getElementById(id)?.addEventListener('change', updateGenerationSummary);
+});
+updateGenerationSummary();
 
 function updateProviderVaultStatus(vaultConfigured: boolean, providers: Record<string, boolean> = {}): void {
   const status = document.getElementById('aiProviderVaultStatus');
@@ -465,16 +487,9 @@ function syncProviderSettings(): void {
   visible('aiCloudProviderPanel', isCloud);
   visible('aiPuterPanel', isPuter);
   visible('aiWorkerPanel', isWorker);
-  const providerKeysAccordion = byId('aiCloudKeysAccordion') as HTMLDetailsElement | null;
-  if (providerKeysAccordion) {
-    providerKeysAccordion.hidden = false;
-    if (isCloud && !providerKeysAccordion.dataset.initialized) {
-      providerKeysAccordion.open = true;
-      providerKeysAccordion.dataset.initialized = 'true';
-    }
-  }
-  ['aiagentTabs', 'aiagentProvider', 'aiAgentLockScreen', 'aiagentStatus', 'aiagentSaveBtn', 'aiagentTestBtn', 'aiagentClearBtn']
-    .forEach((id) => visible(id, true));
+  // Provider keys belong to the cloud route only; Manus Lite and Workers AI use server-side secrets.
+  visible('aiCloudKeysPanel', isCloud);
+  ['aiagentSaveBtn', 'aiagentTestBtn', 'aiagentClearBtn'].forEach((id) => visible(id, isCloud));
   const title = byId('aiGenerationSettingsTitle');
   if (title) title.textContent = isCloud ? 'مزوّد API والنموذج' : isManus ? 'Manus Lite عبر الخادم' : isWorkersAI ? 'Cloudflare Workers AI' : isWorker ? 'API عام عبر Worker' : 'نموذج Puter';
   visible('aiWorkersAISettings', isWorkersAI);
@@ -501,6 +516,10 @@ aiSettingsToggle?.addEventListener('click', (event) => {
   else (window as any).setAIPopupTab('settings');
 });
 (window as any).aiHeaderBack = () => (window as any).setAIPopupTab('generate');
+document.getElementById('aiGenerationMode')?.addEventListener('change', () => {
+  updateGenerationSummary();
+  if ((window as any)._aiPopupTab === 'settings') syncProviderSettings();
+});
 
 (window as any).openBloggerSettingsFromPublish = () => {
   const sheet = byId('bloggerPublishSheet');

@@ -26,6 +26,22 @@ function modweebCleanArticleTitle(value){
         .replace(/[<>]/g, ' ').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\s+/g, ' ').trim().slice(0, 180);
 }
 
+/* Headings H1–H6 are plain text: strip inline tags (such as <code>) without inserting spaces between words. */
+function modweebCleanHeadingText(value){
+    if (typeof window.modweebNormalizeHeadingText === 'function') return window.modweebNormalizeHeadingText(value);
+    let text = String(value == null ? '' : value);
+    for (let pass = 0; pass < 2; pass++) {
+        text = text.replace(/&nbsp;|&#160;/gi, ' ')
+            .replace(/&lt;|&#0*60;|&#x0*3c;/gi, '<').replace(/&gt;|&#0*62;|&#x0*3e;/gi, '>')
+            .replace(/&quot;|&#0*34;|&#x0*22;/gi, '"').replace(/&#0*39;|&#0*27;|&apos;/gi, "'")
+            .replace(/&amp;/gi, '&');
+    }
+    return text.replace(/<!--[\s\S]*?-->/g, ' ')
+        .replace(/<\/?[a-z][\w:-]*(?:\s[^<>]*?)?\s*\/?>/gi, '')
+        .replace(/[\u200B-\u200D\uFEFF]/g, '')
+        .replace(/\s+/g, ' ').replace(/\s+([،؛,.!?؟:])/g, '$1').trim().slice(0, 240).trim();
+}
+
 /* ============================================================
    2. كشف الوضع الليلي من قالب بلوجر تلقائياً
    ============================================================ */
@@ -872,7 +888,8 @@ function modweebRenderPreviewItem(b){
             const tag = b.headingLevel || "h2";
             const before = b.headingBefore ? ` data-before="${modweebEscapeAttr(b.headingBefore)}"` : '';
             const after  = b.headingAfter  ? ` data-after="${modweebEscapeAttr(b.headingAfter)}"`  : '';
-            const headingText = String(tag).toLowerCase() === 'h1' ? modweebCleanArticleTitle(b.content) : (b.content||"");
+            /* Headings are plain text at every level: tags such as <code> must never appear inside H1–H6. */
+            const headingText = typeof modweebCleanHeadingText === 'function' ? modweebCleanHeadingText(b.content) : String(b.content || '');
             return `<${tag}${before}${after}>${modweebEscapeHtml(headingText)}</${tag}>`;
         }
 

@@ -57,7 +57,10 @@ export function installNewsAutomationDashboard(client: WorkerAIClient): void {
       if (button.dataset.newsAction !== 'stop') button.disabled = value;
     });
     const refresh = byId<HTMLButtonElement>('newsDashboardRefresh');
-    if (refresh) refresh.disabled = value;
+    if (refresh) {
+      refresh.disabled = value;
+      refresh.classList.toggle('loading', value);
+    }
   };
   const rows = (value: unknown) => Array.isArray(value) ? value.map(asRecord) : [];
 

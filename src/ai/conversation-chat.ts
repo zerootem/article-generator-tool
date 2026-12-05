@@ -750,7 +750,7 @@ function openModelSettingsFromChat(): void {
     w.setAIPopupTab?.('settings');
   }
   window.setTimeout(() => {
-    const keys = byId('aiCloudKeysAccordion') as HTMLDetailsElement | null;
+    const keys = byId('aiCloudProviderPanel') as HTMLDetailsElement | null;
     if (!keys) return;
     keys.hidden = false;
     keys.open = true;
