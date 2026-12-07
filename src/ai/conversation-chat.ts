@@ -11,6 +11,7 @@ interface GeneralChatMessage {
   attachmentNames?: string[];
   contextText?: string;
   imageRef?: string;
+  imageUrl?: string;
   error?: boolean;
 }
 interface GeneralChatThread {
@@ -92,6 +93,7 @@ export function normalizeGeneralChatStore(value: unknown): GeneralChatStore {
         ...(Array.isArray(message.attachmentNames) ? { attachmentNames: message.attachmentNames.map((name) => plainText(name, 180)).slice(0, 8) } : {}),
         ...(message.contextText ? { contextText: plainText(message.contextText, 24_000) } : {}),
         ...(message.imageRef ? { imageRef: plainText(message.imageRef, 100) } : {}),
+        ...(typeof message.imageUrl === 'string' && /^https:\/\//i.test(message.imageUrl) ? { imageUrl: plainText(message.imageUrl, 2_000) } : {}),
         ...(message.error ? { error: true } : {}),
       }];
     });
@@ -238,7 +240,7 @@ function renderSources(sources: ChatSource[] | undefined, parent: HTMLElement): 
 
 function renderGeneratedImage(message: GeneralChatMessage, parent: HTMLElement): void {
   if (!message.imageRef) return;
-  const source = generatedImages.get(message.imageRef);
+  const source = generatedImages.get(message.imageRef) || message.imageUrl || '';
   if (!source) {
     const unavailable = document.createElement('p');
     unavailable.className = 'general-chat-image-unavailable';
@@ -579,6 +581,13 @@ async function sendMessage(): Promise<void> {
   if (input) input.value = '';
   pendingAttachments = [];
   attachments.forEach((item) => { if (item.previewUrl) URL.revokeObjectURL(item.previewUrl); });
+  const chatImagePrompt = imageFiles.length ? null : detectImageRequest(messageText);
+  if (chatImagePrompt) {
+    persistStore();
+    renderAll();
+    await generateImage(chatImagePrompt);
+    return;
+  }
   isSending = true;
   setStatus(t('جارٍ انتظار رد النموذج النشط…'), 'busy');
   persistStore();
@@ -593,14 +602,14 @@ async function sendMessage(): Promise<void> {
       response = await ai.callSmartChat({
         systemPrompt,
         userPrompt,
-        maxTokens: 8000,
+        maxTokens: 16000,
         jsonMode: false,
         webSearch: store.settings.webSearch,
         analysisDepth: store.settings.analysisDepth,
         images: imageFiles.map((item) => ({ dataUrl: item.dataUrl, name: item.name, mimeType: item.mimeType })),
       });
     } else if (typeof ai.call === 'function') {
-      response = await ai.call({ systemPrompt, userPrompt, maxTokens: 8000, jsonMode: false });
+      response = await ai.call({ systemPrompt, userPrompt, maxTokens: 16000, jsonMode: false });
     } else throw new Error(t('لا تتوفر واجهة استدعاء للمزود النشط.'));
     const normalized = normalizeResponse(response);
     const responseThread = store.threads.find((candidate) => candidate.id === threadId);
@@ -640,63 +649,134 @@ async function makePortableImage(source: string): Promise<string> {
   return source;
 }
 
-async function generateImage(): Promise<void> {
-  if (isGeneratingImage) return;
-  const promptInput = byId('generalChatImagePrompt') as HTMLTextAreaElement | null;
-  const prompt = promptInput?.value.trim().slice(0, 500) || '';
-  if (!prompt) { setStatus(t('اكتب وصفًا للصورة أولاً.'), 'notice'); promptInput?.focus(); return; }
-  const button = byId('generalChatGenerateImageBtn') as HTMLButtonElement | null;
+function ratioSize(ratio: string): { width: number; height: number } {
+  const [rw, rh] = ratio.split(':').map((part) => Number(part));
+  const width = 1024;
+  const base = rw > 0 && rh > 0 ? rh / rw : 9 / 16;
+  return { width, height: Math.max(256, Math.round(width * base)) };
+}
+
+function pollinationsImageUrl(prompt: string, ratio: string): string {
+  const { width, height } = ratioSize(ratio);
+  const seed = Math.floor(Math.random() * 1_000_000_000);
+  return `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt.slice(0, 480))}?width=${width}&height=${height}&seed=${seed}&nologo=true&model=flux`;
+}
+
+function isDisplayableImageSource(source: string): boolean {
+  return /^https:\/\/\S+$/i.test(source) || /^data:image\//i.test(source);
+}
+
+function preloadImage(source: string, timeoutMs = 75_000): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    const timer = window.setTimeout(() => { image.onload = image.onerror = null; image.src = ''; reject(new Error(t('تأخر تحميل الصورة أكثر من اللازم.'))); }, timeoutMs);
+    image.onload = () => { window.clearTimeout(timer); resolve(source); };
+    image.onerror = () => { window.clearTimeout(timer); reject(new Error(t('تعذر تحميل الصورة الناتجة.'))); };
+    image.src = source;
+  });
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error(message)), ms);
+    promise.then((value) => { window.clearTimeout(timer); resolve(value); }, (error) => { window.clearTimeout(timer); reject(error); });
+  });
+}
+
+async function requestImage(prompt: string, ratio: string): Promise<{ source: string; engine: 'manus' | 'puter' | 'free' }> {
   const puter = w.puter;
   const mode = w.modweebAI?.getGenerationMode?.() || 'cloud';
-  const useManus = mode === 'manus';
-  if (!useManus && !puter?.ai?.txt2img) { setStatus(t('خدمة إنشاء الصور عبر Puter غير متاحة؛ تحقق من الاتصال.'), 'error'); return; }
+  const attempts: Array<{ engine: 'manus' | 'puter' | 'free'; run: () => Promise<string> }> = [];
+  if (mode === 'manus') {
+    attempts.push({
+      engine: 'manus',
+      run: async () => {
+        const worker = w.modweebWorkerAI;
+        if (!worker?.configured || typeof worker.generateManusResult !== 'function') throw new Error(t('خادم Manus غير مضبوط.'));
+        const result = await worker.generateManusResult({
+          systemPrompt: 'أعد رابط صورة مباشر فقط. لا تذكر مسارات ملفات محلية ولا وصفاً نصياً.',
+          userPrompt: `Create one original image (${ratio}) for: ${prompt}. Return the public image URL only.`,
+          taskType: 'image',
+          jsonMode: false,
+        });
+        const candidate = result.images?.find((item: any) => isDisplayableImageSource(String(item?.url || '')))?.url || '';
+        if (!candidate) throw new Error(t('لم تُرجع مهمة Manus رابط صورة صالحاً.'));
+        return String(candidate);
+      },
+    });
+  }
+  let puterSignedIn = false;
+  if (typeof puter?.ai?.txt2img === 'function' && puter?.auth?.isSignedIn) {
+    try { puterSignedIn = !!(await withTimeout(Promise.resolve(puter.auth.isSignedIn()), 8_000, t('تعذر التحقق من جلسة Puter.'))); } catch { puterSignedIn = false; }
+  }
+  if (puterSignedIn && typeof puter?.ai?.txt2img === 'function') {
+    attempts.push({
+      engine: 'puter',
+      run: async () => {
+        const model = (byId('aiImageModel') as HTMLSelectElement | null)?.value || 'gpt-image-2.6-flare';
+        const image = await puter.ai.txt2img(`Create an original image based only on this description: ${prompt}. ${ratio} composition. No text, logos, watermarks, or fake interface screenshots.`, { model, aspect_ratio: ratio });
+        const raw = typeof image === 'string' ? image : String(image?.src || '');
+        if (!isDisplayableImageSource(raw)) throw new Error(t('لم يُرجع محرك Puter رابط صورة صالحاً.'));
+        return raw;
+      },
+    });
+  }
+  attempts.push({ engine: 'free', run: async () => pollinationsImageUrl(prompt, ratio) });
+
+  const failures: string[] = [];
+  for (const attempt of attempts) {
+    try {
+      const raw = await withTimeout(attempt.run(), attempt.engine === 'free' ? 90_000 : 60_000, t('لم يستجب محرك الصور في الوقت المتوقع.'));
+      const source = await makePortableImage(raw);
+      await preloadImage(source);
+      return { source, engine: attempt.engine };
+    } catch (error) {
+      failures.push(error instanceof Error ? error.message : t('خطأ غير معروف'));
+    }
+  }
+  throw new Error(failures[failures.length - 1] || t('تعذر إنشاء الصورة.'));
+}
+
+async function generateImage(promptOverride?: string): Promise<void> {
+  if (isGeneratingImage) return;
+  const fromChat = typeof promptOverride === 'string';
+  const promptInput = byId('generalChatImagePrompt') as HTMLTextAreaElement | null;
+  const prompt = (fromChat ? promptOverride : promptInput?.value)?.trim().slice(0, 500) || '';
+  if (!prompt) { setStatus(t('اكتب وصفًا للصورة أولاً.'), 'notice'); promptInput?.focus(); return; }
+  const button = byId('generalChatGenerateImageBtn') as HTMLButtonElement | null;
   isGeneratingImage = true;
   if (button) { button.disabled = true; button.textContent = t('جارٍ إنشاء الصورة…'); }
-  setStatus(useManus
-    ? t('تُرسل فكرة الصورة إلى Manus Lite لطلب مرفق صورة. لا تضمن هذه الواجهة توفر توليد الصور في كل مهمة.')
-    : t('تُرسل فكرة الصورة إلى Puter. قد يتطلب الحساب موافقة أو رصيدًا؛ إنشاء الصورة لا يرسل محتوى المقال.'), 'busy');
+  setStatus(t('جارٍ إنشاء الصورة عبر المحرك المتاح…'), 'busy');
   try {
     const ratio = (byId('aiImageRatio') as HTMLSelectElement | null)?.value || '16:9';
-    let raw = '';
-    if (useManus) {
-      const worker = w.modweebWorkerAI;
-      if (!worker?.configured || typeof worker.generateManusResult !== 'function') throw new Error(t('خادم Manus الآمن غير مضبوط لإنشاء الصور.'));
-      const result = await worker.generateManusResult({
-        systemPrompt: 'أنشئ صورة أصلية واحدة وأرفق ملف الصورة الناتج فعلياً، لا تكتف بوصفها نصياً. استخدم صورة تحريرية مناسبة للمحتوى، دون نصوص أو شعارات أو علامات مائية. إذا لم تتمكن من إنشاء مرفق صورة فاذكر ذلك بوضوح.',
-        userPrompt: `Create one original landscape image (${ratio}) based on this description: ${prompt}. Do not add text, logos, or watermarks. Return an actual image attachment.`,
-        taskType: 'image',
-        jsonMode: false,
-      });
-      raw = result.images[0]?.url || '';
-      if (!raw) throw new Error(t('لم تُرجع مهمة Manus مرفق صورة؛ قد لا تتوفر هذه الإمكانية لحساب Lite أو لهذه المهمة.'));
-    } else {
-      const model = (byId('aiImageModel') as HTMLSelectElement | null)?.value || 'gpt-image-2.6-flare';
-      const image = await puter.ai.txt2img(`Create an original image based only on this description: ${prompt}. ${ratio} composition. No text, logos, watermarks, or fake interface screenshots.`, { model, aspect_ratio: ratio });
-      raw = typeof image === 'string' ? image : String(image?.src || image?.toString?.() || '');
-    }
-    const source = await makePortableImage(raw);
+    const { source, engine } = await requestImage(prompt, ratio);
     const thread = activeThread() || createThread();
     const imageRef = makeId();
     generatedImages.set(imageRef, source);
     thread.messages.push({
-      id: makeId(), role: 'assistant', text: `${t('تم إنشاء الصورة بناءً على وصفك.')} ${t('تُنزل المعاينة من الزر أسفلها؛ ولا تُدرج في أي مقال.')}`,
-      imageRef, createdAt: Date.now(),
+      id: makeId(), role: 'assistant',
+      text: `${t('تم إنشاء الصورة بناءً على وصفك.')} ${engine === 'free' ? t('(محرك الصور المجاني المدمج)') : ''}`,
+      imageRef, imageUrl: /^https:/i.test(source) ? source : undefined, createdAt: Date.now(),
     });
     thread.updatedAt = Date.now();
     if (thread.title === 'محادثة جديدة') thread.title = `${t('صورة')}: ${prompt.slice(0, 30)}`;
     persistStore();
     renderAll();
-    setStatus(useManus
-      ? t('أُرفقت صورة من مهمة Manus. قد تنتهي صلاحية رابطها؛ نزّلها أو أعد إنشاءها عند الحاجة. لم يُرسل محتوى المقال.')
-      : t('اكتملت الصورة. لم يُرسل أي سياق أو محتوى مقال.'), 'success');
-    if (promptInput) promptInput.value = '';
-    closeGeneralChatPanels();
+    setStatus(t('اكتملت الصورة. لم يُرسل أي سياق أو محتوى مقال.'), 'success');
+    if (promptInput && !fromChat) promptInput.value = '';
+    if (!fromChat) closeGeneralChatPanels();
   } catch (error) {
     setStatus(`${t('تعذر إنشاء الصورة:')} ${error instanceof Error ? error.message : t('خطأ غير معروف')}`, 'error');
   } finally {
     isGeneratingImage = false;
     if (button) { button.disabled = false; button.textContent = t('إنشاء صورة'); }
   }
+}
+
+function detectImageRequest(text: string): string | null {
+  if (!text || text.length > 600) return null;
+  const pattern = /(ارسم|أرسم|انشئ|أنشئ|اصنع|صمم|صمّم|ولّد|أنتج)\s+(لي\s+)?(صورة|صوره|رسمة|شعار)|توليد صورة|صورة جديدة|(^|\s)(draw|generate|create)\s+(me\s+)?(an?\s+)?(image|picture|photo|logo)/i;
+  return pattern.test(text) ? text.trim() : null;
 }
 
 function openGeneralChat(): void {

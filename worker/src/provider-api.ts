@@ -230,7 +230,7 @@ function validateProviderInput(value: JsonRecord): ProviderInput | null {
     userPrompt: value.userPrompt,
     model: value.model,
     jsonMode: value.jsonMode === true,
-    maxTokens: Math.max(1, Math.min(16_000, Math.floor(maxTokens))),
+    maxTokens: Math.max(1, Math.min(32_000, Math.floor(maxTokens))),
     temperature: Math.max(0, Math.min(2, temperature)),
     webSearch: value.webSearch === true,
     analysisDepth: value.analysisDepth === 'deep' ? 'deep' : 'balanced',

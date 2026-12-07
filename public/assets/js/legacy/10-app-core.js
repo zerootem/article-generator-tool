@@ -13,6 +13,10 @@ let modweebArticleHTML = "";
 let modweebSortableInstance = null;
 let modweebDragEnabled = true;
 
+function modweebArticleTokenBudget(size){
+    return ({xs: 8000, sm: 12000, md: 20000, lg: 32000})[String(size || 'md')] || 20000;
+}
+
 function modweebCleanArticleTitle(value){
     if (typeof window.modweebNormalizeArticleTitle === 'function') return window.modweebNormalizeArticleTitle(value);
     let title = String(value || '').trim();
@@ -1684,7 +1688,7 @@ async function aiGenerateArticle(){
         window.modweebGenLog?.stage(1, 'تم إرسال الطلب إلى النموذج المختار');
         const raw = await aiCallForArticle({
             systemPrompt, userPrompt,
-            maxTokens: 16000,
+            maxTokens: modweebArticleTokenBudget(params.size),
             temperature: 0.7,
             jsonMode: true
         });
@@ -1700,7 +1704,7 @@ async function aiGenerateArticle(){
             const retryRaw = await aiCallForArticle({
                 systemPrompt: systemPrompt + '\nأولوية قصوى: يجب أن يبقى JSON مكتملاً وقابلاً للتحليل؛ اختصر الفقرات قبل أن تقطع البنية.',
                 userPrompt: userPrompt + '\n\n[إعادة محاولة] استجابتك السابقة لم تكن JSON مكتملاً أو لم تحتوِ أقساماً صالحة. أخرج الآن JSON صالحاً ومكتملاً فقط بنفس المخطط، بفقرات أقصر قليلاً، وأغلق كل الأقواس والاقتباسات.',
-                maxTokens: 8192,
+                maxTokens: Math.min(modweebArticleTokenBudget(params.size), 16000),
                 temperature: 0.5,
                 jsonMode: true
             });
@@ -1881,7 +1885,7 @@ function aiApplySections(data){
 
             /* ─── heading ─── */
             case 'heading':
-                b.content       = sec.content || '';
+                b.content       = typeof modweebCleanHeadingText === 'function' ? modweebCleanHeadingText(sec.content || '') : (sec.content || '');
                 b.headingLevel  = sec.headingLevel || 'h2';
                 b.headingBefore = sec.headingBefore || '';
                 b.headingAfter  = sec.headingAfter || '';
@@ -2860,7 +2864,7 @@ async function templateGenerateAndInsert(){
             hasBlur: false, hasMark: true, hasAccordionVariants: false, hasCode: false, hasImages: false, hasYoutube: false
         };
         const request = window.modweebPrompts.article(params);
-        const raw = await window.modweebAI.call({ systemPrompt: request.systemPrompt, userPrompt: request.userPrompt, maxTokens: 16000, temperature: 0.7, jsonMode: true });
+        const raw = await window.modweebAI.call({ systemPrompt: request.systemPrompt, userPrompt: request.userPrompt, maxTokens: modweebArticleTokenBudget(params.size), temperature: 0.7, jsonMode: true });
         const parsedData = window.modweebAI.parseJSON(raw);
         if (typeof window.modweebNormalizeArticleSections !== 'function') throw new Error('تعذر تحميل سياسة التحقق من عناصر المقال؛ أعد تحميل الصفحة.');
         const data = window.modweebNormalizeArticleSections(parsedData, params);
