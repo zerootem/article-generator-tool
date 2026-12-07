@@ -1,4 +1,5 @@
 import { confirmInApp } from '../ui/confirm-dialog';
+import { generateImageSource } from './image-engine';
 
 type ChatRole = 'user' | 'assistant';
 interface ChatSource { title: string; url: string }
@@ -632,109 +633,9 @@ async function sendMessage(): Promise<void> {
   }
 }
 
-async function makePortableImage(source: string): Promise<string> {
-  if (source.startsWith('blob:')) {
-    const response = await fetch(source);
-    if (!response.ok) throw new Error(t('تعذرت قراءة الصورة المؤقتة.'));
-    const blob = await response.blob();
-    if (!blob.type.startsWith('image/')) throw new Error(t('الرابط المؤقت لا يحتوي على صورة.'));
-    return await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error(t('تعذر تحويل الصورة.')));
-      reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error(t('صيغة الصورة غير صالحة.')));
-      reader.readAsDataURL(blob);
-    });
-  }
-  if (!/^(https:|data:image\/)/i.test(source)) throw new Error(t('مصدر الصورة غير صالح.'));
-  return source;
-}
-
-function ratioSize(ratio: string): { width: number; height: number } {
-  const [rw, rh] = ratio.split(':').map((part) => Number(part));
-  const width = 1024;
-  const base = rw > 0 && rh > 0 ? rh / rw : 9 / 16;
-  return { width, height: Math.max(256, Math.round(width * base)) };
-}
-
-function pollinationsImageUrl(prompt: string, ratio: string): string {
-  const { width, height } = ratioSize(ratio);
-  const seed = Math.floor(Math.random() * 1_000_000_000);
-  return `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt.slice(0, 480))}?width=${width}&height=${height}&seed=${seed}&nologo=true&model=flux`;
-}
-
-function isDisplayableImageSource(source: string): boolean {
-  return /^https:\/\/\S+$/i.test(source) || /^data:image\//i.test(source);
-}
-
-function preloadImage(source: string, timeoutMs = 75_000): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    const timer = window.setTimeout(() => { image.onload = image.onerror = null; image.src = ''; reject(new Error(t('تأخر تحميل الصورة أكثر من اللازم.'))); }, timeoutMs);
-    image.onload = () => { window.clearTimeout(timer); resolve(source); };
-    image.onerror = () => { window.clearTimeout(timer); reject(new Error(t('تعذر تحميل الصورة الناتجة.'))); };
-    image.src = source;
-  });
-}
-
-function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = window.setTimeout(() => reject(new Error(message)), ms);
-    promise.then((value) => { window.clearTimeout(timer); resolve(value); }, (error) => { window.clearTimeout(timer); reject(error); });
-  });
-}
-
-async function requestImage(prompt: string, ratio: string): Promise<{ source: string; engine: 'manus' | 'puter' | 'free' }> {
-  const puter = w.puter;
+async function requestImage(prompt: string, ratio: string): Promise<{ source: string; engine: string }> {
   const mode = w.modweebAI?.getGenerationMode?.() || 'cloud';
-  const attempts: Array<{ engine: 'manus' | 'puter' | 'free'; run: () => Promise<string> }> = [];
-  if (mode === 'manus') {
-    attempts.push({
-      engine: 'manus',
-      run: async () => {
-        const worker = w.modweebWorkerAI;
-        if (!worker?.configured || typeof worker.generateManusResult !== 'function') throw new Error(t('خادم Manus غير مضبوط.'));
-        const result = await worker.generateManusResult({
-          systemPrompt: 'أعد رابط صورة مباشر فقط. لا تذكر مسارات ملفات محلية ولا وصفاً نصياً.',
-          userPrompt: `Create one original image (${ratio}) for: ${prompt}. Return the public image URL only.`,
-          taskType: 'image',
-          jsonMode: false,
-        });
-        const candidate = result.images?.find((item: any) => isDisplayableImageSource(String(item?.url || '')))?.url || '';
-        if (!candidate) throw new Error(t('لم تُرجع مهمة Manus رابط صورة صالحاً.'));
-        return String(candidate);
-      },
-    });
-  }
-  let puterSignedIn = false;
-  if (typeof puter?.ai?.txt2img === 'function' && puter?.auth?.isSignedIn) {
-    try { puterSignedIn = !!(await withTimeout(Promise.resolve(puter.auth.isSignedIn()), 8_000, t('تعذر التحقق من جلسة Puter.'))); } catch { puterSignedIn = false; }
-  }
-  if (puterSignedIn && typeof puter?.ai?.txt2img === 'function') {
-    attempts.push({
-      engine: 'puter',
-      run: async () => {
-        const model = (byId('aiImageModel') as HTMLSelectElement | null)?.value || 'gpt-image-2.6-flare';
-        const image = await puter.ai.txt2img(`Create an original image based only on this description: ${prompt}. ${ratio} composition. No text, logos, watermarks, or fake interface screenshots.`, { model, aspect_ratio: ratio });
-        const raw = typeof image === 'string' ? image : String(image?.src || '');
-        if (!isDisplayableImageSource(raw)) throw new Error(t('لم يُرجع محرك Puter رابط صورة صالحاً.'));
-        return raw;
-      },
-    });
-  }
-  attempts.push({ engine: 'free', run: async () => pollinationsImageUrl(prompt, ratio) });
-
-  const failures: string[] = [];
-  for (const attempt of attempts) {
-    try {
-      const raw = await withTimeout(attempt.run(), attempt.engine === 'free' ? 90_000 : 60_000, t('لم يستجب محرك الصور في الوقت المتوقع.'));
-      const source = await makePortableImage(raw);
-      await preloadImage(source);
-      return { source, engine: attempt.engine };
-    } catch (error) {
-      failures.push(error instanceof Error ? error.message : t('خطأ غير معروف'));
-    }
-  }
-  throw new Error(failures[failures.length - 1] || t('تعذر إنشاء الصورة.'));
+  return generateImageSource({ prompt, ratio, includeManus: mode === 'manus' });
 }
 
 async function generateImage(promptOverride?: string): Promise<void> {

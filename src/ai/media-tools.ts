@@ -1,3 +1,5 @@
+import { generateImageSource } from './image-engine';
+
 const byId = (id: string) => document.getElementById(id);
 
 export function extractYouTubeVideoId(value: string): string {
@@ -87,7 +89,6 @@ export function installMediaTools(): void {
     const useManus = mode === 'manus';
     const puter = w.puter;
     if (!useManus && !puter?.ai?.txt2img) { if (status) status.textContent = 'مكتبة Puter غير متاحة؛ تحقق من الاتصال ثم أعد تحميل الصفحة.'; return; }
-    const model = (byId('aiImageModel') as HTMLSelectElement | null)?.value || 'gpt-image-2.6-flare';
     const ratio = (byId('aiImageRatio') as HTMLSelectElement | null)?.value || '16:9';
     const language = (byId('aiLanguage') as HTMLSelectElement | null)?.value || 'ar';
     const prompt = `Create an original, clean editorial illustration for an article about: ${imageIdea}. Landscape ${ratio} composition. No text, no logos, no watermarks, no fake UI screenshots, no misleading symbols. Accurate, tasteful, suitable as a blog hero image.`;
@@ -96,24 +97,8 @@ export function installMediaTools(): void {
       ? 'تُرسل مطالبة إنشاء الصورة إلى Manus Lite. قد لا تتوفر مرفقات الصور في كل مهمة؛ لا يتم الإدراج إلا عند استلام صورة فعلية.'
       : 'قد يستغرق إنشاء الصورة بعض الوقت. تتم المعالجة عبر Puter وقد يتطلب الحساب موافقة أو رصيداً.';
     try {
-      let imageUrl = '';
-      if (useManus) {
-        const worker = w.modweebWorkerAI;
-        if (!worker?.configured || typeof worker.generateManusResult !== 'function') throw new Error('خادم Manus الآمن غير مضبوط لإنشاء الصور.');
-        const result = await worker.generateManusResult({
-          systemPrompt: 'أنشئ صورة أصلية واحدة وأرفق ملف الصورة الناتج فعلياً، لا تكتف بوصفها نصياً. استخدم صورة تحريرية مناسبة للمحتوى، دون نصوص أو شعارات أو علامات مائية. إذا لم تتمكن من إنشاء مرفق صورة فاذكر ذلك بوضوح.',
-          userPrompt: `Create one original editorial landscape image (${ratio}) for an article about: ${imageIdea}. No text, logos or watermarks. Return an actual image attachment.`,
-          taskType: 'image',
-          jsonMode: false,
-        });
-        imageUrl = result.images[0]?.url || '';
-        if (!imageUrl) throw new Error('لم تُرجع مهمة Manus مرفق صورة؛ قد لا تتوفر هذه الإمكانية لحساب Lite أو لهذه المهمة.');
-      } else {
-        const image = await puter.ai.txt2img(prompt, { model, aspect_ratio: ratio });
-        imageUrl = typeof image === 'string' ? image : String(image?.src || image?.toString?.() || '');
-      }
-      if (!imageUrl || !/^(https:|data:image\/|blob:)/i.test(imageUrl)) throw new Error('لم يُرجع مزود الصور عنوان صورة صالحاً.');
-      imageUrl = await makeImagePortable(imageUrl);
+      const generated = await generateImageSource({ prompt, ratio, includeManus: useManus });
+      let imageUrl = await makeImagePortable(generated.source);
       const alt = language === 'ar' ? `صورة توضيحية عن ${topic || imageIdea}` : `Illustration about ${topic || imageIdea}`;
       const makeBlock = w.modweebTemplateDefaultBlock;
       const block = typeof makeBlock === 'function'
@@ -135,30 +120,9 @@ export function installMediaTools(): void {
     const idea = String(description || '').trim().slice(0, 500);
     if (!idea) throw new Error('اكتب وصفاً للصورة أولاً.');
     const useManus = w.modweebAI?.getGenerationMode?.() === 'manus';
-    if (!useManus && !w.puter?.ai?.txt2img) throw new Error('مكتبة Puter غير متاحة؛ تحقق من الاتصال ثم أعد تحميل الصفحة.');
     const ratio = (byId('aiImageRatio') as HTMLSelectElement | null)?.value || '16:9';
-    let source = '';
-    if (useManus) {
-      const worker = w.modweebWorkerAI;
-      if (!worker?.configured || typeof worker.generateManusResult !== 'function') throw new Error('خادم Manus الآمن غير مضبوط لإنشاء الصور.');
-      const result = await worker.generateManusResult({
-        systemPrompt: 'أنشئ صورة أصلية واحدة وأرفق ملف الصورة الناتج فعلياً، لا تكتف بوصفها نصياً. استخدم صورة تحريرية مناسبة للمحتوى، دون نصوص أو شعارات أو علامات مائية. إذا لم تتمكن من إنشاء مرفق صورة فاذكر ذلك بوضوح.',
-        userPrompt: `Create one original editorial landscape image (${ratio}) about: ${idea}. No text, logos or watermarks. Return an actual image attachment.`,
-        taskType: 'image',
-        jsonMode: false,
-      });
-      source = result.images[0]?.url || '';
-      if (!source) throw new Error('لم تُرجع مهمة Manus مرفق صورة؛ قد لا تتوفر هذه الإمكانية لحساب Lite أو لهذه المهمة.');
-    } else {
-      const model = (byId('aiImageModel') as HTMLSelectElement | null)?.value || 'gpt-image-2.6-flare';
-      const image = await w.puter.ai.txt2img(
-        `Create an original editorial illustration for an article about: ${idea}. Landscape ${ratio} composition. No text, logos or watermarks.`,
-        { model, aspect_ratio: ratio },
-      );
-      source = typeof image === 'string' ? image : String(image?.src || image?.toString?.() || '');
-    }
-    if (!/^(https:|data:image\/|blob:)/i.test(source)) throw new Error('لم يُرجع مزود الصور صورة صالحة للمعاينة.');
-    return await makeImagePortable(source);
+    const generated = await generateImageSource({ prompt: idea, ratio, includeManus: useManus });
+    return await makeImagePortable(generated.source);
   };
 
   w.modweebInsertGeneratedImage = (imageUrl: string, altText = ''): void => {
