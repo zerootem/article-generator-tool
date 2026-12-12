@@ -1642,7 +1642,13 @@ async function modweebExtendArticleSections(data, params, systemPrompt, minH2){
                 jsonMode: true
             });
             const parsed = window.modweebAI.parseJSON(raw);
-            const extra = Array.isArray(parsed?.sections) ? parsed.sections.filter(modweebIsContentSection) : [];
+            const seen = new Set(sections.map(section => String(section.content || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase()).filter(Boolean));
+            const extra = (Array.isArray(parsed?.sections) ? parsed.sections.filter(modweebIsContentSection) : []).filter(section => {
+                const key = String(section.content || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+                if (key && seen.has(key)) return false;
+                if (key) seen.add(key);
+                return true;
+            });
             if (!extra.length) break;
             const faqIndex = sections.findIndex(section => section.type === 'heading' && /^h2$/i.test(section.headingLevel || '')
                 && /(الأسئلة الشائعة|^faq$)/i.test(String(section.content || '').trim()));
@@ -1954,7 +1960,12 @@ async function aiGenerateKeywords(){
    ============================================================ */
 function aiApplySections(data){
     modweebBlocks = [];
-    const sections = data.sections || [];
+    let sections = data.sections || [];
+    /* The template always ends with the fixed pRef source line; a generated ref-style paragraph would
+       render a second "المصدر" block, so keep only the canonical one. */
+    if (sections.some(sec => sec && sec.type === 'paragraph' && /class\s*=\s*["']pRef["']/.test(String(sec.content || '')))) {
+        sections = sections.filter(sec => !(sec && sec.type === 'paragraph' && String(sec.paragraphStyle || '') === 'ref'));
+    }
     for (const sec of sections) {
         if (!sec.type) continue;
         modweebAddBlock(sec.type);
@@ -2204,8 +2215,15 @@ function aiApplySections(data){
         if (li) li.value = data.tags.join(', ');
     }
 
-    modweebSaveToHistory();
+    /* The unified editor is the source of truth: commit the generated blocks into it, otherwise the
+       legacy history renderer (which needs #blocksContainer) leaves the editor empty after generation. */
+    if (typeof window.modweebCommitBlocks === 'function') {
+        window.modweebCommitBlocks(modweebBlocks, {save: true});
+    } else {
+        modweebSaveToHistory();
+    }
     const htmlReady = typeof window.generateFullHTML === 'function' ? window.generateFullHTML() : modweebArticleHTML;
+    if (!String(htmlReady || '').trim()) throw new Error('تم توليد الأقسام لكن تعذر بناؤها في المحرر؛ أعد المحاولة أو أبلغ عن الخطأ.');
     const title = data.title || (document.getElementById('bloggerPostTitle')||{}).value || '';
     const metaDescription = data.metaDescription || (document.getElementById('bloggerMetaDescription')||{}).value || '';
     const outputAnalysis = typeof window.modweebAnalyzeArticleHtml === 'function'

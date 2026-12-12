@@ -156,7 +156,12 @@ export function inspectArticleStructure(value: unknown): ArticleStructureReport 
   const faqItems = matchingItemTypeCount(faqHtml, 'Question');
   const faqFrame = faqFraming(faqHtml);
   const conclusion = h2.find((heading) => hasHeading(heading.title, /(?:الخاتمة|الخاتمه|الخلاصة|الخلاصه|conclusion)/i));
-  const conclusionEnd = conclusion ? Math.min(h2.find((heading) => heading.start > conclusion.start)?.start ?? html.length, html.search(/<p\b[^>]*class\s*=\s*(["'])[^"']*\bpRef\b/i) >= 0 ? html.search(/<p\b[^>]*class\s*=\s*(["'])[^"']*\bpRef\b/i) : html.length) : -1;
+  const pRefIndex = html.search(/<p\b[^>]*class\s*=\s*(["'])[^"']*\bpRef\b/i);
+  /* Only a source paragraph that comes after the conclusion heading may end it; earlier pRef blocks
+     (duplicates, or a source line placed mid-article) must not collapse the conclusion slice to nothing. */
+  const conclusionEnd = conclusion
+    ? Math.min(h2.find((heading) => heading.start > conclusion.start)?.start ?? html.length, pRefIndex > conclusion.start ? pRefIndex : html.length)
+    : -1;
   const conclusionHtml = conclusion ? html.slice(conclusion.end, conclusionEnd) : '';
   const conclusionParagraphs = countReadableParagraphs(conclusionHtml);
   const contentSections = h2.filter((heading) => !hasHeading(heading.title, /(?:الاسئلة الشائعة|faq|الخاتمة|الخاتمه|الخلاصة|الخلاصه|conclusion)/i));
