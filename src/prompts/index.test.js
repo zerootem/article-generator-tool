@@ -21,7 +21,7 @@ describe('article prompt guidance', () => {
     const compact = prompts.articleManus({ topic: 'بلوجر', mainKeyword: 'بلوجر', hasMark: true });
     expect(compact.systemPrompt.length + compact.userPrompt.length).toBeLessThan(6_000);
     for (const requirement of [
-      'المقدمة ثلاث فقرات مترابطة', 'heading واحد h1', 'toc واحد automatic', 'note واحدة info',
+      'المقدمة ثلاث فقرات مترابطة', 'heading واحد h1', 'note واحدة info',
       'أكورديوناً واحداً إلزامياً من النوع ac في نهاية القسم', 'heading h2 نصّه «الأسئلة الشائعة»',
       '5–6 أسئلة', 'فقرتين', 'children وanswerChildren كمصفوفات عناصر مخطط متداخلة حقيقية', 'answerChildren', '<code>',
       'استخدم mark باعتدال', 'لا تخترع URL', "<p class='pRef'>", 'htmlReady'
@@ -33,7 +33,7 @@ describe('article prompt guidance', () => {
   it('requires structural completeness while keeping non-structural elements context-sensitive', () => {
     const prompt = prompts.article({ topic: 'دليل عملي' }).systemPrompt;
     expect(prompt).toContain('المقدمة ثلاث فقرات مترابطة');
-    expect(prompt).toContain('toc واحد بقيمة tocStyle: "automatic"');
+    expect(prompt).not.toContain('tocStyle');
     expect(prompt).toContain('note واحدة noteStyle: "info"');
     expect(prompt).toContain('أكورديون واحد إلزامي accordionType "ac"');
     expect(prompt).toContain('FAQ مستقل بمقدمة و5–6 أسئلة');
@@ -69,7 +69,7 @@ describe('article prompt guidance', () => {
     const prompt = prompts.article({ topic: 'مقارنة تقنية', hasTables: true }).systemPrompt;
     expect(prompt).toContain('لا تختلق قيماً');
     expect(prompt).toContain('لا تفرض عدداً');
-    expect(prompt).toContain('لا تختلق اسم جهة أو عنوان صفحة أو URL');
+    expect(prompt).toContain('لا تختلق مساراً أو اسم جهة');
     expect(prompt).toContain("rel='nofollow noreferrer noopener'");
     expect(prompt).toContain('قبل كل قائمة أو جدول أو تنبيه أو ملاحظة أو اقتباس مستقل');
     expect(prompt).toContain('لا تنشئ محتوى عاماً لمجرد ملء القالب');

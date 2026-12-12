@@ -16,12 +16,12 @@ describe('general chat session storage', () => {
           { id: 'answer-1', role: 'assistant', text: 'رد', createdAt: 13 },
         ],
       }],
-      settings: { analysisDepth: 'deep', webSearch: true, customInstructions: 'مختصر' },
+      settings: { analysisDepth: 'deep', webSearch: true, articleLink: true, customInstructions: 'مختصر' },
     });
     expect(result.activeThreadId).toBe('session-1');
     expect(result.threads[0].title).toBe('  سؤال عام  ');
     expect(result.threads[0].messages.map(({ role }) => role)).toEqual(['user', 'assistant']);
-    expect(result.settings).toEqual({ analysisDepth: 'deep', webSearch: true, customInstructions: 'مختصر' });
+    expect(result.settings).toEqual({ analysisDepth: 'deep', webSearch: true, articleLink: true, customInstructions: 'مختصر' });
   });
 
   it('keeps only HTTPS sources and caps custom instructions and message text', () => {
@@ -38,7 +38,7 @@ describe('general chat session storage', () => {
           ],
         }],
       }],
-      settings: { analysisDepth: 'invalid', webSearch: false, customInstructions: 'y'.repeat(4_000) },
+      settings: { analysisDepth: 'invalid', webSearch: false, articleLink: false, customInstructions: 'y'.repeat(4_000) },
     });
     expect(result.threads[0].messages[0].text).toHaveLength(12_000);
     expect(result.threads[0].messages[0].sources).toEqual([{ title: 'HTTPS source', url: 'https://example.com/page' }]);
@@ -69,7 +69,7 @@ describe('general chat session storage', () => {
     expect(result.activeThreadId).toBe('thread-6');
     expect(normalizeGeneralChatStore(null)).toEqual({
       version: 1, activeThreadId: '', threads: [],
-      settings: { analysisDepth: 'balanced', webSearch: false, customInstructions: '' },
+      settings: { analysisDepth: 'balanced', webSearch: false, articleLink: true, customInstructions: '' },
     });
   });
 });

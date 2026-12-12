@@ -95,3 +95,35 @@ ${searchInstruction}
   }, null, 2);
   return { systemPrompt, userPrompt };
 }
+
+/* Manus Lite rejects long prompts (about 5,000 estimated tokens), so the assistant sends a compact
+   outline of headings with their exact HTML plus the user's request. Heading anchors stay unique and
+   literal, which keeps insertAfter/insertBefore/replace patches deterministic without the full article. */
+export function buildManusArticleOutline(html: string, maxChars = 2600): string {
+  const headings = [...String(html || '').matchAll(/<h([1-6])\b[^>]*>[\s\S]*?<\/h\1\s*>/gi)].map((match) => match[0].replace(/\s+/g, ' ').trim());
+  const lines: string[] = [];
+  let used = 0;
+  for (const heading of headings) {
+    const line = heading.length > 220 ? `${heading.slice(0, 217)}…` : heading;
+    if (used + line.length + 1 > maxChars) break;
+    lines.push(line);
+    used += line.length + 1;
+  }
+  return lines.join('\n');
+}
+
+export function buildManusChatPrompts(input: SmartChatPromptInput): { systemPrompt: string; userPrompt: string } {
+  const language = input.language === 'en' ? 'English' : 'العربية';
+  const outline = buildManusArticleOutline(input.currentHtml);
+  const systemPrompt = `أنت محرر مقال داخل ModWeeb. أجب بالعربية (${language}) وأعد JSON فقط:
+{"reply":"رد موجز","operations":[...]}
+العمليات المسموحة: insertBefore/insertAfter/replace/delete بـ targetHtml، وprepend/append بـ html فقط.
+قواعد صارمة: المقال غير مُرسل كاملاً، لديك فهرس عناوين HTML حرفية فقط. استخدم أحد هذه العناوين حرفياً كـ targetHtml، ولا تخمّن مقتطفات أخرى. لا تختلق روابط أو مصادر، واحتفظ ببنية العناصر. إن طلب المستخدم حذف نص داخلي لا يظهر في الفهرس، اطلب منه تحديد المقطع من تبويب «تعديل المقال» ولا تنشئ رقعة.`;
+  const userPrompt = JSON.stringify({
+    currentUserRequest: input.request,
+    articleHeadings: outline || '(لا توجد عناوين؛ استخدم append)',
+    previousMessages: (input.history || []).slice(-3).map((message) => `${message.role}: ${String(message.text || '').slice(0, 240)}`),
+    additionalUserInstructions: String(input.customInstructions || '').slice(0, 500),
+  });
+  return { systemPrompt, userPrompt };
+}

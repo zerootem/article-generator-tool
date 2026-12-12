@@ -46,6 +46,21 @@ function modweebCleanHeadingText(value){
         .replace(/\s+/g, ' ').replace(/\s+([،؛,.!?؟:])/g, '$1').trim().slice(0, 240).trim();
 }
 
+/* Inline HTML safety: decode tags the model wrote as literal text, and drop unbalanced <code>/<mark> pairs
+   so raw markup never shows up inside paragraphs, list items or answers. */
+function modweebSanitizeInlineHtml(value){
+    let html = String(value == null ? '' : value);
+    for (let pass = 0; pass < 2; pass++) {
+        html = html.replace(/&lt;(\/?)\s*(code|b|strong|em|i|mark)\b([^&<>]*?)&gt;/gi, '<$1$2$3>');
+    }
+    ['code', 'mark'].forEach(function(tag){
+        const opens = (html.match(new RegExp('<' + tag + '\\b[^>]*>', 'gi')) || []).length;
+        const closes = (html.match(new RegExp('</' + tag + '\\s*>', 'gi')) || []).length;
+        if (opens !== closes) html = html.replace(new RegExp('</?' + tag + '\\b[^>]*>', 'gi'), '');
+    });
+    return html.replace(/<\/?(?:code|mark)\b(?![^>]*>)/gi, '');
+}
+
 /* ============================================================
    2. كشف الوضع الليلي من قالب بلوجر تلقائياً
    ============================================================ */
@@ -883,7 +898,10 @@ function modweebRenderEditor(b){
    ============================================================ */
 function modweebRenderPreviewItem(b){
     if (!b) return "";
-    if (b.content) b.content = modweebNormalizeMoreTag(b.content);
+    if (b.content) b.content = modweebSanitizeInlineHtml(modweebNormalizeMoreTag(b.content));
+    ['listItems','steps','items'].forEach(function(key){
+        if (Array.isArray(b[key])) b[key] = b[key].map(function(item){ return typeof item === 'string' ? modweebSanitizeInlineHtml(item) : item; });
+    });
 
     switch(b.type){
 

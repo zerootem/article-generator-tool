@@ -11,6 +11,7 @@ function createRenderer() {
   if (start < 0 || end < 0) throw new Error('Could not locate the legacy preview renderer');
   const context = {
     modweebNormalizeMoreTag: value => String(value || ''),
+    modweebSanitizeInlineHtml: value => String(value || ''),
     modweebEscapeAttr: value => String(value || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
     modweebEscapeHtml: value => String(value || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
   };

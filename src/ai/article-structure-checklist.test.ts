@@ -69,4 +69,19 @@ describe('article structure checklist', () => {
     expect(prompt).not.toContain('أضف أكورديون');
     expect(buildStructureRepairPrompt({ ...report, checks: report.checks.map((check) => ({ ...check, state: 'pass' })) })).toContain('لا تنشئ رقعاً');
   });
+
+  it('passes generated sections whose closing paragraph precedes the mandatory quote and accordion', () => {
+    const section = (title: string, withSteps: boolean) => `<h2>${title}</h2><p>تمهيد يشرح ما سيعرضه القسم في هذا المقال.</p><p class="pIndent">شرح مفصل للفكرة الأساسية مع سياق كافٍ.</p>${withSteps ? "<ol class='steps'><li>خطوة</li><li>خطوة</li><li>خطوة</li></ol>" : ''}<blockquote class="s2"><p>خلاصة القسم.</p></blockquote><p>فقرة ختامية تربط القسم بما يليه.</p><details class="ac"><summary>تفصيل</summary><p>محتوى مكمّل.</p></details>`;
+    const html = '<h1>عنوان</h1><p class="dropCap">مقدمة أولى.</p><p>مقدمة ثانية.</p><p>مقدمة ثالثة.</p><p>مقدمة رابعة.</p><blockquote class="s1"><p>اقتباس.</p></blockquote>'
+      + section('كيف تبدأ', true) + section('شرح الأدوات', false)
+      + '<h2>الأسئلة الشائعة</h2><p>مقدمة.</p>'
+      + Array.from({ length: 5 }, (_, index) => `<details itemtype="https://schema.org/Question"><summary>سؤال ${index}</summary><p>إجابة.</p></details>`).join('')
+      + '<p>فقرة ربط.</p><h2>الخاتمة</h2><p>خاتمة أولى.</p><p>خاتمة ثانية.</p><p class="pRef">المصدر: ModWeeb</p>';
+    const report = inspectArticleStructure(html);
+    const state = (id: string) => report.checks.find((check) => check.id === id)?.state;
+    expect(state('intro')).toBe('pass');
+    expect(state('section-shape')).toBe('pass');
+    expect(state('steps')).toBe('pass');
+    expect(state('conclusion')).toBe('pass');
+  });
 });

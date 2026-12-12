@@ -605,7 +605,6 @@
   <div class="smart-assistant-tabs" role="tablist" aria-label="أدوات المساعد الذكي">
     <button type="button" class="smart-assistant-tab active" aria-selected="true" onclick="setSmartAssistantTab('assistant',this)">إنشاء محتوى</button>
     <button type="button" class="smart-assistant-tab" aria-selected="false" onclick="setSmartAssistantTab('edit',this)">تعديل المقال</button>
-    <button type="button" class="smart-assistant-tab" aria-selected="false" onclick="setSmartAssistantTab('chat',this)">محادثة</button>
   </div>
   <div class="sheet-body smart-assistant-panel active" id="smartGeneratePanel">
 
@@ -748,6 +747,8 @@
       <section id="generalChatSettingsPanel" class="general-chat-popover general-chat-settings" hidden aria-label="إعدادات الدردشة" role="dialog">
         <div class="general-chat-popover-head"><strong>إعدادات المحادثة</strong><button type="button" id="generalChatSettingsClose" aria-label="إغلاق الإعدادات">×</button></div>
         <div class="general-chat-setting-row"><label for="generalChatAnalysisDepth">عمق التفكير والتحليل</label><select id="generalChatAnalysisDepth" class="ai-gen-select"><option value="balanced">متوازن</option><option value="deep">أعمق وأكثر تفصيلاً</option></select><small id="generalChatDepthHint">يعتمد الاستدلال الفعلي على النموذج النشط.</small></div>
+        <label class="general-chat-search-setting"><input id="generalChatArticleLink" type="checkbox" checked><span><strong>ربط بمقال المحرر</strong><small>يقرأ المحادثة المقال الحالي ويمكنه اقتراح تعديلات تُطبق بعد موافقتك.</small></span></label>
+        <div class="general-chat-setting-row"><button type="button" id="generalChatInspectArticleBtn" class="modweeb-gen-btn secondary">فحص بنية المقال الحالي</button></div>
         <label class="general-chat-search-setting"><input id="generalChatWebSearch" type="checkbox"><span><strong>بحث موثق على الويب</strong><small id="generalChatSearchHint">يظهر عند توافق النموذج المحدد.</small></span></label>
         <div class="general-chat-setting-row"><label for="generalChatCustomInstructions">تعليمات مخصصة</label><textarea id="generalChatCustomInstructions" rows="3" maxlength="3000" placeholder="مثال: أجب بإيجاز وبأسلوب مهني."></textarea></div>
         <div class="general-chat-settings-foot"><span id="generalChatModelStatusCopy"></span><button type="button" id="generalChatModelSettingsBtn" class="modweeb-gen-btn secondary">إعدادات النموذج والمفاتيح</button></div>
@@ -772,7 +773,7 @@
             <button type="button" id="generalChatSendBtn" class="general-chat-send" aria-label="إرسال الرسالة" title="إرسال"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 4 17 8-17 8 3-8-3-8Z"/><path d="M7 12h14"/></svg></button>
           </div>
         </div>
-        <p class="general-chat-disclaimer">المحادثة مستقلة؛ لا يُرسل المقال أو بياناته تلقائيًا. تُرسل رسالتك ومرفقاتها المختارة إلى مزود النموذج النشط.</p>
+        <p class="general-chat-disclaimer">عند تفعيل «ربط بمقال المحرر» تُرسل المحادثة المقال الحالي ويمكنها اقتراح تعديلات تُطبق بموافقتك. أوقف الخيار لمحادثة مستقلة بلا مقال.</p>
       </div>
     </main>
   </div>
@@ -1777,6 +1778,7 @@
       </div>
       <div class="news-dashboard-warning"><strong>تنبيه أمان</strong><p>لا يوجد جمع أخبار أو مراجعة جودة أو Workflow/Cron مكتمل حتى الآن. لذلك لا يبدأ زر التشغيل أي معالجة، وحدود اليوم هنا إعدادات مستقبلية وليست حدود استهلاك مطبّقة.</p></div>
       <div class="news-dashboard-actions">
+        <button type="button" id="newsGenerateArticleBtn" class="modweeb-gen-btn secondary">توليد مقال من الموضوعات المحددة</button>
         <button type="button" id="newsRunButton" class="modweeb-gen-btn primary" data-news-action="run" disabled title="خط المعالجة غير مكتمل">تشغيل دورة الأخبار — غير متاح</button>
         <button type="button" id="newsStopButtonSecondary" class="modweeb-gen-btn danger" data-news-action="stop" onclick="document.getElementById('newsStopButton').click()">تثبيت الإيقاف</button>
       </div>

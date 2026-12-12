@@ -252,6 +252,20 @@ export function installNewsAutomationDashboard(client: WorkerAIClient): void {
   byId('newsSettingsSaveButton')?.addEventListener('click', () => { void saveSettings(); });
   byId('newsAddSourceButton')?.addEventListener('click', () => { void addSource(); });
   byId('newsStopButton')?.addEventListener('click', () => { void stopAutomation(); });
+  /* News → article generation: hand the selected topics to the AI window and start generation there.
+     Automatic publishing stays disabled; the user reviews the article before publishing. */
+  byId('newsGenerateArticleBtn')?.addEventListener('click', () => {
+    const selected = [...root.querySelectorAll<HTMLInputElement>('[data-news-topic]:checked')].map((input) => input.value);
+    if (!selected.length) { setMessage('اختر موضوعاً واحداً على الأقل أولاً.', 'info'); return; }
+    const topicField = byId<HTMLInputElement>('aiTopic');
+    if (!topicField) { setMessage('نافذة توليد المقال غير متاحة.', 'error'); return; }
+    const labels = selected.map((id) => CATEGORIES.find(([value]) => value === id)?.[1] || id);
+    topicField.value = `آخر أخبار ${labels.join(' و ')}: تحليل موجز لأبرز التطورات وتأثيرها على المستخدمين`;
+    if (typeof (window as any).openSheet === 'function') (window as any).openSheet('aiPopup');
+    byId('newsDashboardSheet')?.classList.remove('show');
+    setMessage('فُتحت نافذة الذكاء الاصطناعي بالعنوان المقترح؛ اضغط «توليد المقال» فيها. لن يُنشر شيء تلقائياً.', 'success');
+    if (typeof (window as any).aiGenerateArticle === 'function') (window as any).aiGenerateArticle();
+  });
   byId('newsRunButton')?.addEventListener('click', () => {
     setMessage('التشغيل مقفول لأن خط المعالجة غير مكتمل. لم يُرسل أي طلب تشغيل.', 'error');
   });

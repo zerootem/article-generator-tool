@@ -1,5 +1,7 @@
 import { confirmInApp } from '../ui/confirm-dialog';
 import { generateImageSource } from './image-engine';
+import { buildManusArticleOutline } from './article-assistant-contracts';
+import { applyArticlePatchOperations, normalizeArticlePatchOperations } from './article-patch';
 
 type ChatRole = 'user' | 'assistant';
 interface ChatSource { title: string; url: string }
@@ -14,6 +16,9 @@ interface GeneralChatMessage {
   imageRef?: string;
   imageUrl?: string;
   error?: boolean;
+  pendingHtml?: string;
+  baseHtml?: string;
+  applied?: boolean;
 }
 interface GeneralChatThread {
   id: string;
@@ -26,7 +31,7 @@ interface GeneralChatStore {
   version: 1;
   activeThreadId: string;
   threads: GeneralChatThread[];
-  settings: { analysisDepth: 'balanced' | 'deep'; webSearch: boolean; customInstructions: string };
+  settings: { analysisDepth: 'balanced' | 'deep'; webSearch: boolean; articleLink: boolean; customInstructions: string };
 }
 interface PendingAttachment {
   name: string;
@@ -48,7 +53,7 @@ let store: GeneralChatStore = {
   version: 1,
   activeThreadId: '',
   threads: [],
-  settings: { analysisDepth: 'balanced', webSearch: false, customInstructions: '' },
+  settings: { analysisDepth: 'balanced', webSearch: false, articleLink: true, customInstructions: '' },
 };
 let pendingAttachments: PendingAttachment[] = [];
 let generatedImages = new Map<string, string>();
@@ -69,7 +74,7 @@ export function normalizeGeneralChatStore(value: unknown): GeneralChatStore {
     version: 1,
     activeThreadId: '',
     threads: [],
-    settings: { analysisDepth: 'balanced', webSearch: false, customInstructions: '' },
+    settings: { analysisDepth: 'balanced', webSearch: false, articleLink: true, customInstructions: '' },
   };
   if (!value || typeof value !== 'object') return fallback;
   const input = value as Partial<GeneralChatStore>;
@@ -114,6 +119,7 @@ export function normalizeGeneralChatStore(value: unknown): GeneralChatStore {
     settings: {
       analysisDepth: settings.analysisDepth === 'deep' ? 'deep' : 'balanced',
       webSearch: settings.webSearch === true,
+      articleLink: settings.articleLink !== false,
       customInstructions: plainText(settings.customInstructions, 3000),
     },
   };
@@ -280,7 +286,7 @@ function renderMessages(): void {
     const heading = document.createElement('h2');
     heading.textContent = t('كيف أستطيع مساعدتك؟');
     const detail = document.createElement('p');
-    detail.textContent = t('اسأل بحرية، ناقش فكرة أو أرفق ملفات. هذه مساحة مستقلة ولا تُرسل محتوى المقال إليها تلقائيًا.');
+    detail.textContent = t('اسأل بحرية، ناقش فكرة أو أرفق ملفات. عند تفعيل «ربط بمقال المحرر» أقرأ المقال وأقترح تعديلات تطبقها بموافقتك.');
     empty.append(mark, heading, detail);
     host.appendChild(empty);
     return;
@@ -326,6 +332,14 @@ function renderMessages(): void {
           } catch { setStatus('تعذر النسخ؛ حدّد النص وانسخه يدويًا.', 'notice'); }
         });
         actions.appendChild(copy);
+        if (message.pendingHtml) {
+          const apply = document.createElement('button');
+          apply.type = 'button';
+          apply.className = 'modweeb-gen-btn primary';
+          apply.textContent = t('تطبيق على المقال');
+          apply.addEventListener('click', () => applyChatPatch(message));
+          actions.appendChild(apply);
+        }
         body.appendChild(actions);
       }
     }
@@ -552,6 +566,43 @@ function normalizeResponse(response: any): { text: string; sources: ChatSource[]
   return { text: plainText(text), sources };
 }
 
+function parseLooseJson(raw: string): any {
+  const text = String(raw || '').replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/i, '').trim();
+  try { return JSON.parse(text); } catch {}
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start >= 0 && end > start) { try { return JSON.parse(text.slice(start, end + 1)); } catch {} }
+  return null;
+}
+
+function linkedArticle(): { html: string; compact: string; isManus: boolean } | null {
+  if (!store.settings.articleLink) return null;
+  const read = w.modweebArticleEditor?.read;
+  if (typeof read !== 'function') return null;
+  const html = String(read() || '');
+  if (!html.trim()) return null;
+  const isManus = w.modweebAI?.getGenerationMode?.() === 'manus';
+  return { html, compact: isManus ? buildManusArticleOutline(html) : html, isManus };
+}
+
+function applyChatPatch(message: GeneralChatMessage): void {
+  const editor = byId('unifiedCodeEditor') as HTMLTextAreaElement | null;
+  if (!message.pendingHtml || !editor) return;
+  if (editor.value !== message.baseHtml) {
+    message.pendingHtml = undefined;
+    message.text += '\n\nتغيّر المقال بعد اقتراح التعديل؛ لم يُطبق شيء. أعد الطلب على النسخة الحالية.';
+    message.error = true;
+    persistStore(); renderMessages();
+    return;
+  }
+  w.modweebArticleEditor.apply(message.pendingHtml);
+  message.pendingHtml = undefined;
+  message.applied = true;
+  setStatus(t('تم تطبيق تعديل المحادثة على المقال وحفظه في سجل التراجع.'), 'success');
+  persistStore();
+  renderMessages();
+}
+
 async function sendMessage(): Promise<void> {
   if (isSending) return;
   const input = byId('generalChatInput') as HTMLTextAreaElement | null;
@@ -596,15 +647,22 @@ async function sendMessage(): Promise<void> {
   try {
     const ai = w.modweebAI;
     if (!ai) throw new Error(t('خدمة الذكاء الاصطناعي غير مهيأة.'));
-    const systemPrompt = buildSystemPrompt();
-    const userPrompt = buildUserPrompt(messageText, previousMessages, attachmentText);
+    const linked = linkedArticle();
+    const linkRules = linked
+      ? '\n\nهذه المحادثة مرتبطة بمقال المحرر الحالي. إن طلب المستخدم تعديلاً على المقال فأعد JSON فقط بالشكل {"reply":"رد موجز","operations":[...]} حيث العمليات المسموحة: replace/delete/insertBefore/insertAfter بـ targetHtml، وprepend/append بـ html. ' + (linked.isManus
+        ? 'المقال غير مُرسل كاملاً؛ لديك فهرس عناوين HTML حرفية فقط، فاستخدم أحدها حرفياً كـ targetHtml ولا تخمّن مقتطفات أخرى.'
+        : 'انسخ targetHtml حرفياً من HTML الحالي واختر أصغر مقتطف فريد.') + ' لا تختلق روابط أو مصادر، ولا تغيّر شيئاً خارج ما طلبه المستخدم. إن لم يكن الطلب تعديلاً فأجب نصاً عادياً بلا JSON.'
+      : '';
+    const systemPrompt = buildSystemPrompt() + linkRules;
+    const basePrompt = buildUserPrompt(messageText, previousMessages, attachmentText);
+    const userPrompt = linked ? `${basePrompt}\n\n${linked.isManus ? 'فهرس عناوين المقال الحالي:' : 'HTML المقال الحالي:'}\n${linked.compact.slice(0, linked.isManus ? 2600 : 26000)}` : basePrompt;
     let response: unknown;
     if (typeof ai.callSmartChat === 'function') {
       response = await ai.callSmartChat({
         systemPrompt,
         userPrompt,
         maxTokens: 16000,
-        jsonMode: false,
+        jsonMode: !!linked,
         webSearch: store.settings.webSearch,
         analysisDepth: store.settings.analysisDepth,
         images: imageFiles.map((item) => ({ dataUrl: item.dataUrl, name: item.name, mimeType: item.mimeType })),
@@ -613,8 +671,28 @@ async function sendMessage(): Promise<void> {
       response = await ai.call({ systemPrompt, userPrompt, maxTokens: 16000, jsonMode: false });
     } else throw new Error(t('لا تتوفر واجهة استدعاء للمزود النشط.'));
     const normalized = normalizeResponse(response);
+    let replyText = normalized.text;
+    let pendingHtml: string | undefined;
+    if (linked) {
+      const parsed = parseLooseJson(String((response as any)?.text || ''));
+      if (parsed && typeof parsed.reply === 'string' && parsed.reply.trim()) replyText = plainText(parsed.reply, 6000);
+      if (parsed && Array.isArray(parsed.operations) && parsed.operations.length) {
+        try {
+          const operations = normalizeArticlePatchOperations(parsed.operations, (value: string) => String(value || ''));
+          if (operations.length) {
+            const patch = applyArticlePatchOperations(linked.html, operations);
+            if (patch?.html && patch.html !== linked.html) {
+              pendingHtml = patch.html;
+              replyText += '\n\nاقترحت ' + operations.length + ' تعديلاً على المقال. راجعه ثم اختر «تطبيق على المقال».';
+            }
+          }
+        } catch (patchError) {
+          replyText += '\n\nتعذر تجهيز التعديل المقترح: ' + (patchError instanceof Error ? patchError.message : 'موضع غير محدد');
+        }
+      }
+    }
     const responseThread = store.threads.find((candidate) => candidate.id === threadId);
-    responseThread?.messages.push({ id: makeId(), role: 'assistant', text: normalized.text, sources: normalized.sources, createdAt: Date.now() });
+    responseThread?.messages.push({ id: makeId(), role: 'assistant', text: replyText, sources: normalized.sources, createdAt: Date.now(), ...(pendingHtml ? { pendingHtml, baseHtml: linked?.html } : {}) });
     setStatus(store.settings.webSearch && normalized.sources.length === 0
       ? t('اكتمل الرد، لكن لم تُرفق مصادر ويب موثقة؛ تحقق من المعلومات يدويًا.')
       : t('اكتمل الرد.'), store.settings.webSearch && normalized.sources.length === 0 ? 'notice' : 'success');
@@ -786,6 +864,22 @@ function installEvents(): void {
     persistStore();
     updateCapabilities();
   });
+  const articleLink = byId('generalChatArticleLink') as HTMLInputElement | null;
+  articleLink?.addEventListener('change', () => {
+    store.settings.articleLink = !!articleLink.checked;
+    persistStore();
+  });
+  byId('generalChatInspectArticleBtn')?.addEventListener('click', () => {
+    const linked = linkedArticle();
+    if (!linked) { setStatus(t('لا يوجد مقال في المحرر لفحصه.'), 'notice'); return; }
+    const report = w.modweebArticleEditor?.inspect?.(linked.html);
+    if (!report) { setStatus(t('تعذر فحص بنية المقال.'), 'error'); return; }
+    const lines = report.checks.map((check: any) => `${check.state === 'pass' ? '✓' : check.state === 'warning' ? '!' : '✕'} ${check.label} — ${check.detail}`);
+    const thread = activeThread() || createThread();
+    thread.messages.push({ id: makeId(), role: 'assistant', text: t('فحص بنية المقال:') + '\n' + lines.join('\n'), createdAt: Date.now() });
+    thread.updatedAt = Date.now();
+    persistStore(); renderAll();
+  });
   const instructions = byId('generalChatCustomInstructions') as HTMLTextAreaElement | null;
   instructions?.addEventListener('input', () => {
     store.settings.customInstructions = plainText(instructions.value, 3000);
@@ -823,6 +917,8 @@ export function installConversationChat(): void {
   if (depth) depth.value = store.settings.analysisDepth;
   const webSearch = byId('generalChatWebSearch') as HTMLInputElement | null;
   if (webSearch) webSearch.checked = store.settings.webSearch;
+  const articleLink = byId('generalChatArticleLink') as HTMLInputElement | null;
+  if (articleLink) articleLink.checked = store.settings.articleLink;
   const instructions = byId('generalChatCustomInstructions') as HTMLTextAreaElement | null;
   if (instructions) instructions.value = store.settings.customInstructions;
   installEvents();

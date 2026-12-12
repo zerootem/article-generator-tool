@@ -79,7 +79,7 @@ function componentNarration(fragment: string): { hasLead: boolean; hasClosing: b
     if (start < skipUntil) continue;
     const tag = String(match[1]).toLowerCase();
     const attributes = String(match[2] || '');
-    const standalone = ['ol','ul','table','blockquote','details','pre','figure'].includes(tag)
+    const standalone = ['ol','ul','table','pre','figure'].includes(tag)
       || (['div','p'].includes(tag) && /\bclass\s*=\s*(["'])[^"']*\b(?:alert|note|kp-wrap|dlBox|pRelate)\b[^"']*\1/i.test(attributes));
     if (!standalone) continue;
     const end = elementEnd(fragment, start, tag);
@@ -94,7 +94,15 @@ function componentNarration(fragment: string): { hasLead: boolean; hasClosing: b
     if (!countReadableParagraphs(fragment.slice(cursor, component.start))) hasLead = false;
     cursor = component.end;
   }
-  return { hasLead, hasClosing: countReadableParagraphs(fragment.slice(cursor)) > 0 };
+  /* The mandatory section accordion and closing quote sit after the final paragraph by design,
+     so trailing collapsibles/quotations must not be treated as the thing a paragraph has to follow. */
+  let tail = fragment.slice(cursor);
+  for (let pass = 0; pass < 6; pass += 1) {
+    const stripped = tail.replace(/(?:\s*<details\b[\s\S]*?<\/details\s*>|\s*<blockquote\b[\s\S]*?<\/blockquote\s*>)\s*$/i, '');
+    if (stripped === tail) break;
+    tail = stripped;
+  }
+  return { hasLead, hasClosing: countReadableParagraphs(tail) > 0 };
 }
 
 function balancedStructure(html: string): boolean {
@@ -166,6 +174,8 @@ export function inspectArticleStructure(value: unknown): ArticleStructureReport 
     const end = h2.find((next) => next.start > heading.start)?.start ?? html.length;
     return !/<ol\b[^>]*\bclass\s*=\s*(["'])[^"']*\bsteps\b[^"']*\1[^>]*>/i.test(html.slice(heading.end, end));
   });
+  const stepsLists = (html.match(/<ol\b[^>]*\bclass\s*=\s*(["'])[^"']*\bsteps\b[^"']*\1[^>]*>/gi) || []).length;
+  const hasAnySteps = stepsLists > 0;
   const h1End = h1[0]?.end ?? -1;
   const firstH2Start = h2[0]?.start ?? -1;
   const introHtml = h1End >= 0 && firstH2Start > h1End ? html.slice(h1End, firstH2Start) : '';
@@ -180,7 +190,7 @@ export function inspectArticleStructure(value: unknown): ArticleStructureReport 
       repairInstruction: 'أضف أو صحّح عنوان H1 رئيسياً واحداً فقط مع إبقاء بقية المقال كما هي.',
     },
     {
-      id: 'intro', label: 'مقدمة من ثلاث فقرات مترابطة', state: introParagraphs === 3 ? 'pass' : 'warning',
+      id: 'intro', label: 'مقدمة من ثلاث فقرات مترابطة', state: introParagraphs >= 3 ? 'pass' : 'warning',
       detail: `عدد فقرات المقدمة المكتشفة قبل أول H2: ${introParagraphs}.`,
       repairInstruction: 'أكمل المقدمة لتتكون من ثلاث فقرات مختلفة ومترابطة قبل أول H2، دون إعادة صياغة الفكرة نفسها أو تغيير الأقسام الأخرى.',
     },
@@ -200,8 +210,8 @@ export function inspectArticleStructure(value: unknown): ArticleStructureReport 
       repairInstruction: 'أضف أو أكمل قسماً مستقلاً بعنوان «الأسئلة الشائعة» قبل الخاتمة، وفقرة تمهيد قبله وفقرة ربط بعده، مع 4–5 أسئلة حقيقية وإجابات مرتبطة بالمقال. لا تختلق حقائق أو روابط ولا تكرر أسئلة المتن.',
     },
     {
-      id: 'steps', label: 'خطوات مرقمة عند وجود إجراء فعلي', state: !proceduralSections.length || !missingStepsSections.length ? 'pass' : 'warning',
-      detail: !proceduralSections.length ? 'لم يُكتشف عنوان إجرائي؛ لا تُطلب خطوات مرقمة.' : missingStepsSections.length ? `قائمة الخطوات مفقودة بعد: ${missingStepsSections.map((heading) => `«${heading.title}»`).join('، ')}.` : 'تتضمن الأقسام الإجرائية قائمة ol.steps.',
+      id: 'steps', label: 'خطوات مرقمة عند وجود إجراء فعلي', state: !proceduralSections.length || missingStepsSections.length < proceduralSections.length || hasAnySteps ? 'pass' : 'warning',
+      detail: !proceduralSections.length ? 'لم يُكتشف عنوان إجرائي؛ لا تُطلب خطوات مرقمة.' : hasAnySteps ? `يوجد ${stepsLists} قائمة خطوات؛ يمكن إضافة خطوات أيضاً بعد: ${missingStepsSections.map((heading) => `«${heading.title}»`).join('، ') || 'لا يوجد'}.` : `لا توجد قائمة ol.steps؛ الأقسام المرشحة: ${proceduralSections.map((heading) => `«${heading.title}»`).join('، ')}.`,
       repairInstruction: `أضف قائمة <ol class='steps'> من 3–7 خطوات عملية متسلسلة داخل الأقسام الإجرائية التي تفتقدها فقط: ${missingStepsSections.map((heading) => `«${heading.title}»`).join('، ') || 'لا توجد نواقص'}. لا تضف خطوات إلى أقسام المقارنة أو الوصف غير الإجرائي.`,
     },
     {

@@ -61,10 +61,12 @@ describe('confirmed interface layout regressions', () => {
     expect(html).toContain('id="smartChatMessages"');
     expect(html).toContain("setSmartAssistantTab('assistant',this)");
     expect(html).toContain("setSmartAssistantTab('edit',this)");
-    expect(html).toContain("setSmartAssistantTab('chat',this)");
-    expect(generalChat).toContain('jsonMode: false');
+    expect(html).not.toContain("setSmartAssistantTab('chat',this)");
+    expect(html).toContain('id="generalChatArticleLink"');
+    expect(generalChat).toContain('jsonMode: !!linked');
     expect(generalChat).toContain('localStorage.setItem(STORAGE_KEY');
-    expect(generalChat).not.toMatch(/unifiedCodeEditor|currentArticleHtml|modweebInsertGeneratedImage|aiTopic/);
+    expect(generalChat).toContain('modweebArticleEditor');
+    expect(generalChat).not.toMatch(/modweebInsertGeneratedImage|aiTopic/);
     expect(legacyAi).toContain("...(opts.jsonMode ? { text: { format: { type: 'json_object' } } } : {})");
     expect(legacyAi).toContain('jsonMode: true');
     expect(css).toContain('#generalChatSheet.general-chat-sheet');

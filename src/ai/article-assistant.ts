@@ -1,6 +1,6 @@
 import { articleOutlineMarkdown, formatArticleOutlineInstruction, normalizeArticleOutline, type ArticleOutline, type ArticleOutlineSection } from './article-outline';
 import { applyArticlePatchOperations, normalizeArticlePatchOperations, type ArticlePatchOperation } from './article-patch';
-import { buildSmartChatPrompts, hasMissingWebSources, isExplicitDeletionRequest, validateSmartChatResponse } from './article-assistant-contracts';
+import { buildManusChatPrompts, buildSmartChatPrompts, hasMissingWebSources, isExplicitDeletionRequest, validateSmartChatResponse } from './article-assistant-contracts';
 import { buildStructureRepairPrompt, inspectArticleStructure, type ArticleStructureReport } from './article-structure-checklist';
 
 type EditScope = 'article' | 'selection';
@@ -500,6 +500,8 @@ async function smartGenerate(): Promise<void> {
         content = selection.html;
       } else if (currentHtml.length > 30000) {
         throw new Error('المقال طويل جداً للتحرير الكامل الآمن. استخدم «النص المحدد فقط» لتجنب فقد أي جزء.');
+      } else if (((byId('aiGenerationMode') as HTMLSelectElement | null)?.value || '') === 'manus' && currentHtml.length > 3200) {
+        throw new Error('Manus Lite يقبل سياقاً قصيراً فقط؛ حدّد المقطع المطلوب واختر نطاق «النص المحدد»، أو بدّل إلى نموذج API من تبويب المفاتيح.');
       }
       const prompts = w.modweebPrompts;
       if (!prompts?.smartArticleEdit) throw new Error('قالب تحرير المقال غير متاح.');
@@ -937,14 +939,18 @@ async function smartChatSend(): Promise<void> {
     const customInstructions = (byId('smartChatCustomInstructions') as HTMLTextAreaElement | null)?.value.trim() || '';
     const analysisDepth = ((byId('smartChatAnalysisDepth') as HTMLSelectElement | null)?.value || 'balanced') as 'balanced' | 'deep';
     const attachedText = smartChatAttachments.filter((item) => item.text !== undefined).map((item) => `--- ${item.name} ---\n${item.text}`).join('\n\n').slice(0, 24000);
-    const { systemPrompt, userPrompt } = buildSmartChatPrompts({
-      language, topic, request: text, currentHtml: baseHtml, history, customInstructions, analysisDepth, webSearch,
-      attachmentsText: attachedText,
-      attachmentImages: imageAttachments.map(({ name, mimeType }) => ({ name, mimeType })),
-    });
     const providerSelect = byId('aiagentActiveProviderSelect') as HTMLSelectElement | null;
     const modeSelect = byId('aiGenerationMode') as HTMLSelectElement | null;
     const mode = modeSelect?.value || '';
+    const promptInput = {
+      language, topic, request: text, currentHtml: baseHtml, history, customInstructions, analysisDepth, webSearch,
+      attachmentsText: attachedText,
+      attachmentImages: imageAttachments.map(({ name, mimeType }) => ({ name, mimeType })),
+    };
+    /* Manus Lite caps the prompt at roughly 5,000 tokens, so it receives a heading outline instead of the full article. */
+    const { systemPrompt, userPrompt } = mode === 'manus'
+      ? buildManusChatPrompts(promptInput)
+      : buildSmartChatPrompts(promptInput);
     const modeModel = mode === 'puter'
       ? (byId('aiPuterModel') as HTMLSelectElement | null)?.selectedOptions[0]?.textContent
       : mode === 'worker'
@@ -1343,6 +1349,13 @@ export function installArticleAssistant(): void {
     }
   };
 
+  /* Shared article bridge: the standalone chat window uses it to read, inspect and patch the editor. */
+  w.modweebArticleEditor = {
+    read: currentArticleHtml,
+    apply: (html: string) => applyEditorHtml(html, html.length),
+    inspect: inspectArticleStructure,
+    showChecklist: showArticleStructureChecklist,
+  };
   w.smartChatSend = smartChatSend;
   w.smartChatApply = smartChatApply;
   w.smartChatClear = smartChatClear;
