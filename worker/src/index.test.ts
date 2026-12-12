@@ -18,7 +18,7 @@ describe('worker API guardrails', () => {
       systemPrompt: 'system', userPrompt: 'article', jsonMode: false,
     });
     expect(validateGeneratePayload({ systemPrompt: '', userPrompt: 'article' })).toBeNull();
-    expect(validateGeneratePayload({ systemPrompt: 's'.repeat(16_001), userPrompt: 'article' })).toBeNull();
+    expect(validateGeneratePayload({ systemPrompt: 's'.repeat(40_001), userPrompt: 'article' })).toBeNull();
     expect(validateGeneratePayload(['system', 'user'])).toBeNull();
   });
 
@@ -120,7 +120,7 @@ describe('Manus Lite task flow', () => {
     expect(validateManusPayload({ systemPrompt: ' ', userPrompt: 'topic' })).toBeNull();
     expect(validateManusPayload({ systemPrompt: 'x'.repeat(21_310), userPrompt: 'topic', requestId })).not.toBeNull();
     expect(validateManusPayload({ systemPrompt: 'x'.repeat(26_001), userPrompt: 'topic', requestId })).toBeNull();
-    expect(validateManusPayload({ systemPrompt: 'rules', userPrompt: 'y'.repeat(16_001), requestId })).toBeNull();
+    expect(validateManusPayload({ systemPrompt: 'rules', userPrompt: 'y'.repeat(40_001), requestId })).toBeNull();
     expect(validateManusPayload({ systemPrompt: 'x'.repeat(20_000), userPrompt: 'y'.repeat(6_001), requestId })).toBeNull();
   });
 
