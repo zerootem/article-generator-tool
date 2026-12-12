@@ -232,6 +232,10 @@ window.closeAllModweebMenus = function(){
   }
   function renderEditor(html, dirty){
     if (!state.editor) return;
+    /* Saved articles may contain escaped inline tags from older generations; normalize them on load. */
+    if (typeof modweebRepairArticleHtml === 'function' && /&(?:amp;)?lt;/.test(String(html || ''))) {
+      html = modweebRepairArticleHtml(html);
+    }
     state.editor.value = html || '';
     state.previousEditorValue = state.editor.value;
     modweebArticleHTML = state.editor.value;
