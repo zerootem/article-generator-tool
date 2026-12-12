@@ -162,7 +162,17 @@ export function installNewsAutomationDashboard(client: WorkerAIClient): void {
       await loadResource('sources', false);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'تعذر الاتصال بلوحة الأخبار.';
-      setMessage(`${message} إذا ظهرت صفحة تسجيل الدخول، أكمل تسجيل الدخول في تبويب Worker ثم ارجع واضغط تحديث.`, 'error');
+      setMessage(`${message} إن لم تكن مسجلاً في Cloudflare Access لهذا الخادم فافتح «تسجيل الدخول إلى Access» مرة واحدة في هذا المتصفح، أكمل الدخول، ثم عد واضغط «تحديث الحالة».`, 'error');
+      const box = byId('newsDashboardMessage');
+      if (box && !box.querySelector('a.news-login-inline')) {
+        const link = document.createElement('a');
+        link.className = 'news-login-inline';
+        link.href = 'https://article-generator-api.modweeb3.workers.dev/api/admin/news-automation/status';
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = ' فتح تسجيل الدخول الآن';
+        box.appendChild(link);
+      }
     } finally { setBusy(false); }
   }
 

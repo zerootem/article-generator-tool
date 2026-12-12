@@ -784,7 +784,7 @@
     <button type="button" class="sheet-close-btn" onclick="closeArticleStructureChecklist()" aria-label="إغلاق"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
   </div>
   <div class="sheet-body article-structure-check-body">
-    <div class="article-check-summary"><strong id="articleCheckProgress">0 من 9 عناصر مكتملة</strong><span id="articleCheckContext">تُراجع عناصر البنية المطلوبة دون تعديل المقال.</span></div>
+    <div class="article-check-summary"><strong id="articleCheckProgress">0 من 11 عنصراً مكتملاً</strong><span id="articleCheckContext">تُراجع عناصر البنية المطلوبة دون تعديل المقال.</span></div>
     <div id="articleStructureCheckList" class="article-structure-check-list" role="list" aria-live="polite"></div>
     <p class="article-check-safety-note">الإصلاح بالذكاء الاصطناعي ينشئ اقتراح رقع فقط؛ لا يُطبّق أي تغيير قبل مراجعة معاينة قبل/بعد واختيار التطبيق.</p>
   </div>
@@ -1235,7 +1235,7 @@
           <label class="ai-pill-toggle"><input type="checkbox" id="aiHasConclusion" checked><span>خاتمة</span></label>
           <label class="ai-pill-toggle"><input type="checkbox" id="aiHasH3" checked><span>H3</span></label>
           <label class="ai-pill-toggle"><input type="checkbox" id="aiHasLists" checked><span>قوائم</span></label>
-          <label class="ai-pill-toggle"><input type="checkbox" id="aiHasTables"><span>جداول</span></label>
+          <label class="ai-pill-toggle"><input type="checkbox" id="aiHasTables" checked><span>جداول</span></label>
           <label class="ai-pill-toggle"><input type="checkbox" id="aiHasQuotes" checked><span>اقتباسات</span></label>
           <label class="ai-pill-toggle"><input type="checkbox" id="aiHasKeyPoints" checked><span>أهم النقاط</span></label>
           <label class="ai-pill-toggle"><input type="checkbox" id="aiHasInstructions"><span>تعليمات</span></label>
@@ -1823,7 +1823,7 @@
     </section>
   </div>
   <div class="sheet-footer news-dashboard-footer">
-    <a class="modweeb-gen-btn secondary" href="https://article-generator-api.modweeb3.workers.dev/" target="_blank" rel="noopener noreferrer">تسجيل الدخول إلى Access</a>
+    <a class="modweeb-gen-btn secondary" id="newsDashboardLoginBtn" href="https://article-generator-api.modweeb3.workers.dev/api/admin/news-automation/status" target="_blank" rel="noopener noreferrer">تسجيل الدخول إلى Access</a>
     <button type="button" class="modweeb-gen-btn primary" onclick="document.getElementById('newsDashboardRefresh').click()">تحديث الحالة</button>
   </div>
 </div>

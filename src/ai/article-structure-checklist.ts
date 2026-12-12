@@ -174,6 +174,8 @@ export function inspectArticleStructure(value: unknown): ArticleStructureReport 
     const end = h2.find((next) => next.start > heading.start)?.start ?? html.length;
     return !/<ol\b[^>]*\bclass\s*=\s*(["'])[^"']*\bsteps\b[^"']*\1[^>]*>/i.test(html.slice(heading.end, end));
   });
+  const externalLinks = (html.match(/<a\b[^>]*\bhref\s*=\s*(["'])https?:\/\/[^"']+\1/gi) || []).length;
+  const tables = (html.match(/<table\b/gi) || []).length;
   const stepsLists = (html.match(/<ol\b[^>]*\bclass\s*=\s*(["'])[^"']*\bsteps\b[^"']*\1[^>]*>/gi) || []).length;
   const hasAnySteps = stepsLists > 0;
   const h1End = h1[0]?.end ?? -1;
@@ -213,6 +215,16 @@ export function inspectArticleStructure(value: unknown): ArticleStructureReport 
       id: 'steps', label: 'خطوات مرقمة عند وجود إجراء فعلي', state: !proceduralSections.length || missingStepsSections.length < proceduralSections.length || hasAnySteps ? 'pass' : 'warning',
       detail: !proceduralSections.length ? 'لم يُكتشف عنوان إجرائي؛ لا تُطلب خطوات مرقمة.' : hasAnySteps ? `يوجد ${stepsLists} قائمة خطوات؛ يمكن إضافة خطوات أيضاً بعد: ${missingStepsSections.map((heading) => `«${heading.title}»`).join('، ') || 'لا يوجد'}.` : `لا توجد قائمة ol.steps؛ الأقسام المرشحة: ${proceduralSections.map((heading) => `«${heading.title}»`).join('، ')}.`,
       repairInstruction: `أضف قائمة <ol class='steps'> من 3–7 خطوات عملية متسلسلة داخل الأقسام الإجرائية التي تفتقدها فقط: ${missingStepsSections.map((heading) => `«${heading.title}»`).join('، ') || 'لا توجد نواقص'}. لا تضف خطوات إلى أقسام المقارنة أو الوصف غير الإجرائي.`,
+    },
+    {
+      id: 'links', label: 'روابط خارجية موثوقة داخل المتن', state: externalLinks >= 2 ? 'pass' : externalLinks === 1 ? 'warning' : 'missing',
+      detail: externalLinks ? `عدد الروابط الخارجية: ${externalLinks}.` : 'لم يُعثر على أي رابط خارجي داخل المقال.',
+      repairInstruction: 'أضف 2–4 روابط خارجية بصيغة <a class="extL" href="https://..." rel="nofollow noreferrer noopener" target="_blank">اسم المصدر</a> إلى مواقع رسمية معروفة للموضوع (التوثيق الرسمي أو الصفحة الرسمية)، موزعة داخل فقرات المتن مع جملة سياق لكل رابط. لا تخترع مساراً غير موجود؛ استخدم الصفحة الرئيسية الرسمية إن لم تكن متأكداً.',
+    },
+    {
+      id: 'table', label: 'جدول يلخص المقارنة أو البيانات', state: tables >= 1 ? 'pass' : 'warning',
+      detail: tables ? `عدد الجداول: ${tables}.` : 'لا يوجد جدول في المقال.',
+      repairInstruction: 'أضف جدولاً واحداً على الأقل بفقرة تمهيدية تشرح ما يعرضه، مستخدماً بيانات وردت في المقال نفسه أو معلومات عامة مؤكدة؛ لا تختلق أرقاماً.',
     },
     {
       id: 'conclusion', label: 'خاتمة بفقرتين أو أكثر', state: conclusion && conclusionParagraphs >= 2 ? 'pass' : 'warning',

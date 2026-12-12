@@ -5,7 +5,7 @@ const validArticle = [
   '<h1>دليل آمن</h1>',
   '<p>مقدمة أولى واضحة.</p><p>مقدمة ثانية تشرح السياق.</p><p>مقدمة ثالثة تعرض الفائدة والمحاور.</p>',
   '<h2>طريقة الاستخدام</h2><p>يمهد هذا القسم للعملية ويوضح متى تكون مفيدة.</p><ol class="steps"><li>ابدأ بفتح الإعداد.</li><li>اختر القيمة المناسبة.</li><li>احفظ التغيير.</li></ol><p>توضح النتيجة كيف يمكن الانتقال إلى الإعداد التالي.</p>',
-  '<h2>تفاصيل إضافية</h2><p>شرح القسم الأول.</p><details class="ac"><summary>معلومة إضافية</summary><p>تفصيل داخل الأكورديون.</p></details><p>تساعد هذه المعلومة على فهم الخيار التالي.</p>',
+  '<h2>تفاصيل إضافية</h2><p>شرح القسم الأول مع مرجع <a class="extL" href="https://example.org/docs">التوثيق الرسمي</a> و<a class="extL alt" href="https://example.org/guide">دليل آخر</a>.</p><table><tbody><tr><td>خيار</td><td>فائدة</td></tr><tr><td>أ</td><td>ب</td></tr></tbody></table><details class="ac"><summary>معلومة إضافية</summary><p>تفصيل داخل الأكورديون.</p></details><p>تساعد هذه المعلومة على فهم الخيار التالي.</p>',
   '<h2>الأسئلة الشائعة</h2><p>تتناول هذه الأسئلة نقاطاً عملية مرتبطة بموضوع الدليل.</p><div class="showH" itemscope itemtype="https://schema.org/FAQPage">',
   ...Array.from({ length: 4 }, (_, index) => `<details class="ac" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question"><summary itemprop="name">سؤال ${index + 1}</summary><div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer"><p itemprop="text">إجابة مفيدة.</p></div></details>`),
   '</div><p>تربط هذه الإجابات الأسئلة بالتفاصيل الواردة في الأقسام السابقة.</p><h2>الخاتمة</h2><p>تلخص الفقرة الأولى الفكرة الأساسية.</p><p>وتقترح الفقرة الثانية خطوة عملية مناسبة.</p>',
@@ -16,7 +16,7 @@ describe('article structure checklist', () => {
   it('recognizes the required introduction, coherent sections, framed FAQ and conclusion', () => {
     const report = inspectArticleStructure(validArticle);
     expect(report.hasIssues).toBe(false);
-    expect(report.passed).toBe(9);
+    expect(report.passed).toBe(11);
     expect(report.checks.find((check) => check.id === 'faq')).toMatchObject({ state: 'pass' });
     expect(report.checks.find((check) => check.id === 'section-shape')).toMatchObject({ state: 'pass' });
     expect(report.checks.find((check) => check.id === 'source')).toMatchObject({ state: 'pass' });
