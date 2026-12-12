@@ -845,7 +845,13 @@ export default {
     if (url.pathname === '/api/health' && request.method === 'GET') return json({ ok: true });
 
     const origin = isAllowedOrigin(request, env);
-    if (!origin) return json({ error: 'origin_not_allowed' }, 403);
+    if (!origin) {
+      /* Browser navigation (no CORS Origin header) gets a readable page instead of raw JSON. */
+      if (request.method === 'GET' && (request.headers.get('Accept') || '').includes('text/html')) {
+        return new Response(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>خادم ModWeeb</title><style>body{font-family:system-ui,sans-serif;background:#0f1115;color:#e8ecf1;margin:0;display:grid;place-items:center;min-height:100vh;padding:24px}main{max-width:520px;background:#171a21;border:1px solid #2a2f3a;border-radius:16px;padding:24px;line-height:1.9}a{color:#7ab8ff}</style></head><body><main><h1>هذا خادم API وليس صفحة واجهة</h1><p>الوصول إلى هذا المسار من المتصفح غير مسموح لأنه مخصص لطلبات الأداة فقط. لتسجيل الدخول أو ضبط الحماية، افتح لوحة Cloudflare Zero Trust ثم Access ← Applications واختر تطبيق الأداة.</p><p><a href="https://one.dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">فتح لوحة Cloudflare Zero Trust</a></p><p>وإن كانت جلسة Access منتهية، سجّل الدخول من الأداة ثم أعد المحاولة.</p></main></body></html>`, { status: 403, headers: { 'content-type': 'text/html; charset=utf-8' } });
+      }
+      return json({ error: 'origin_not_allowed' }, 403);
+    }
     const headers = corsHeaders(origin);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
 

@@ -160,9 +160,22 @@ function wrapTechnicalTokens(value: string): string {
   });
 }
 
+function decodeInlineEntities(value: string): string {
+  let text = value;
+  for (let pass = 0; pass < 2; pass += 1) {
+    text = text.replace(/&nbsp;|&#160;/gi, ' ')
+      .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+      .replace(/&quot;|&#0*34;/gi, '"').replace(/&#0*39;|&apos;/gi, "'")
+      .replace(/&amp;/gi, '&');
+  }
+  return text;
+}
+
 function sanitizeInlineHtml(value: string, urls: Set<string>): string {
   if (value === REQUIRED_POST_REFERENCE) return value;
-  const input = value.replace(/<(script|style|iframe|object|embed|form)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
+  /* Models sometimes escape inline markup (&lt;code&gt;…&lt;/code&gt;); decode it before sanitizing so
+     the preview and the published HTML receive real tags instead of visible angle brackets. */
+  const input = decodeInlineEntities(value).replace(/<(script|style|iframe|object|embed|form)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
   const sanitized = input.replace(/<!--[\s\S]*?-->|<\/?([a-z][\w-]*)\b([^>]*)>/gi, (tag, name: string, attributes: string) => {
     if (tag.startsWith('<!--')) return tag === '<!--[ Post Reference paragraph ]-->' ? tag : '';
     const type = String(name || '').toLowerCase();

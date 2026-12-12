@@ -51,7 +51,9 @@ function modweebCleanHeadingText(value){
 function modweebSanitizeInlineHtml(value){
     let html = String(value == null ? '' : value);
     for (let pass = 0; pass < 2; pass++) {
-        html = html.replace(/&lt;(\/?)\s*(code|b|strong|em|i|mark)\b([^&<>]*?)&gt;/gi, '<$1$2$3>');
+        /* Double-escaped markup (&amp;lt;code&amp;gt;) appears in some model outputs; peel one layer first. */
+        html = html.replace(/&amp;(lt|gt|quot|#39);/gi, '&$1;')
+            .replace(/&lt;(\/?)\s*(code|b|strong|em|i|mark)\b([^&<>]*?)&gt;/gi, '<$1$2$3>');
     }
     ['code', 'mark'].forEach(function(tag){
         const opens = (html.match(new RegExp('<' + tag + '\\b[^>]*>', 'gi')) || []).length;
@@ -891,6 +893,11 @@ function modweebRenderEditor(b){
 
         default: return "";
     }
+}
+
+/* Repairs article HTML saved from models that escaped inline tags, so previews never show raw <code>. */
+function modweebRepairArticleHtml(value){
+    return modweebSanitizeInlineHtml(String(value == null ? '' : value));
 }
 
 /* ============================================================

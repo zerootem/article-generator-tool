@@ -221,8 +221,10 @@ window.closeAllModweebMenus = function(){
   }
   function updatePreview(){
     const html = state.editor ? state.editor.value : (modweebArticleHTML || '');
+    /* Preview only: repair escaped inline tags without touching the editor content. */
+    const safeHtml = typeof modweebRepairArticleHtml === 'function' ? modweebRepairArticleHtml(html) : html;
     const t = document.getElementById('unifiedPreview');
-    if (t) t.innerHTML = html.trim() ? '<div class="modweeb-preview-content pS">' + html + '</div>' : '<div class="unified-empty" data-ui-copy>أضف عنصراً من الشريط لبدء المقال</div>';
+    if (t) t.innerHTML = html.trim() ? '<div class="modweeb-preview-content pS">' + safeHtml + '</div>' : '<div class="unified-empty" data-ui-copy>أضف عنصراً من الشريط لبدء المقال</div>';
     const meta = document.getElementById('unifiedPreviewMeta');
     if (meta) meta.textContent = (html.match(/<[^/!][^>]*>/g) || []).length + ' عنصر HTML';
     updateFooter();

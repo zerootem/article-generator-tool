@@ -36,9 +36,9 @@ export function installNewsAutomationDashboard(client: WorkerAIClient): void {
   const sheet = byId('newsAutomationSheet');
   if (!sheet) return;
   const root = sheet as HTMLElement;
-  const workerBase = client.baseUrl || 'https://article-generator-api.modweeb3.workers.dev';
   const login = byId<HTMLAnchorElement>('newsDashboardAccessLink');
-  if (login) login.href = `${workerBase}/`;
+  /* The worker root only answers API requests; browser login and Access setup happen in Zero Trust. */
+  if (login) login.href = 'https://one.dash.cloudflare.com/';
 
   let currentStatus: Record<string, any> | null = null;
   let sourceHostsConfigured = false;
