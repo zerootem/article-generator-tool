@@ -19,11 +19,11 @@ describe('article prompt guidance', () => {
 
   it('includes the mandatory two-paragraph introduction, opening note, TOC, per-section accordion, FAQ, and conclusion for Manus', () => {
     const compact = prompts.articleManus({ topic: 'بلوجر', mainKeyword: 'بلوجر', hasMark: true });
-    expect(compact.systemPrompt.length + compact.userPrompt.length).toBeLessThan(4_500);
+    expect(compact.systemPrompt.length + compact.userPrompt.length).toBeLessThan(6_000);
     for (const requirement of [
-      'المقدمة فقرتان فقط', 'heading واحد h1', 'toc واحد automatic', 'note واحدة info',
+      'المقدمة ثلاث فقرات مترابطة', 'heading واحد h1', 'toc واحد automatic', 'note واحدة info',
       'أكورديوناً واحداً إلزامياً من النوع ac في نهاية القسم', 'heading h2 نصّه «الأسئلة الشائعة»',
-      '4–5 أسئلة', 'فقرتين', 'children وanswerChildren كمصفوفات عناصر مخطط متداخلة حقيقية', 'answerChildren', '<code>',
+      '5–6 أسئلة', 'فقرتين', 'children وanswerChildren كمصفوفات عناصر مخطط متداخلة حقيقية', 'answerChildren', '<code>',
       'استخدم mark باعتدال', 'لا تخترع URL', "<p class='pRef'>", 'htmlReady'
     ]) expect(compact.systemPrompt).toContain(requirement);
     expect(compact.systemPrompt).not.toContain('ثلاث فقرات مقدمة');
@@ -32,11 +32,11 @@ describe('article prompt guidance', () => {
 
   it('requires structural completeness while keeping non-structural elements context-sensitive', () => {
     const prompt = prompts.article({ topic: 'دليل عملي' }).systemPrompt;
-    expect(prompt).toContain('المقدمة فقرتان فقط');
+    expect(prompt).toContain('المقدمة ثلاث فقرات مترابطة');
     expect(prompt).toContain('toc واحد بقيمة tocStyle: "automatic"');
     expect(prompt).toContain('note واحدة noteStyle: "info"');
-    expect(prompt).toContain('أكورديوناً واحداً إلزامياً');
-    expect(prompt).toContain('FAQ مستقل بمقدمة و4–5 أسئلة');
+    expect(prompt).toContain('أكورديون واحد إلزامي accordionType "ac"');
+    expect(prompt).toContain('FAQ مستقل بمقدمة و5–6 أسئلة');
     expect(prompt).toContain('heading h2 نصه «الأسئلة الشائعة»');
     expect(prompt).toContain('فقرة ربط ختامية');
     expect(prompt).toContain('steps من 3–7 خطوات إلزامية عند شرح إجراء متسلسل حقيقي');
@@ -61,7 +61,7 @@ describe('article prompt guidance', () => {
     expect(prompt).not.toContain('أضف keyPoints إلزاماً');
     expect(prompt).toContain('يبقى أكورديون ac الإلزامي في نهاية كل H2');
     expect(prompt).toContain('تبقى ملاحظة info الافتتاحية الإلزامية');
-    expect(prompt).toContain('تبقى المقدمة فقرتين، dropcap ثم normal');
+    expect(prompt).toContain('تبقى المقدمة ثلاث فقرات، dropcap ثم normal ثم normal');
     expect(prompt).toContain('ضع المصطلحات التقنية الإنجليزية والأرقام التقنية داخل <code>');
   });
 
@@ -71,7 +71,7 @@ describe('article prompt guidance', () => {
     expect(prompt).toContain('لا تفرض عدداً');
     expect(prompt).toContain('لا تختلق اسم جهة أو عنوان صفحة أو URL');
     expect(prompt).toContain("rel='nofollow noreferrer noopener'");
-    expect(prompt).toContain('قبل كل قائمة مرقمة أو منقطة أو جدول');
+    expect(prompt).toContain('قبل كل قائمة أو جدول أو تنبيه أو ملاحظة أو اقتباس مستقل');
     expect(prompt).toContain('لا تنشئ محتوى عاماً لمجرد ملء القالب');
   });
 

@@ -54,7 +54,7 @@ function buildArticlePrompt(params = {}) {
   if (!hasLists) preferences.push('خيار القوائم معطّل: لا تستخدم list.');
   if (!hasInstructions) preferences.push('خيار الخطوات الاختياري معطّل: لا تضفها للزينة؛ إذا شرح H2 إجراءً متسلسلاً حقيقياً فقاعدة الهيكل الإلزامي للخطوات لها الأولوية.');
   if (!hasQuotes) preferences.push('خيار الاقتباس معطّل: لا تستخدم blockquote.');
-  if (!hasKeyPoints) preferences.push('خيار keyPoints معطّل: لا تستخدم هذا العنصر؛ تبقى المقدمة فقرتين، dropcap ثم normal.');
+  if (!hasKeyPoints) preferences.push('خيار keyPoints معطّل: لا تستخدم هذا العنصر؛ تبقى المقدمة ثلاث فقرات، dropcap ثم normal ثم normal.');
   if (!hasTables) preferences.push('خيار الجداول معطّل: لا تستخدم table إلا إذا طلبه المستخدم صراحةً في customRequest.');
   if (!hasImages) preferences.push('خيار الصور معطّل: لا تستخدم image أو gridUrls.');
   if (!hasYoutube) preferences.push('خيار YouTube معطّل: لا تستخدم lazyYt.');
@@ -102,7 +102,7 @@ function buildArticlePrompt(params = {}) {
   const enabledChecklist = [
     'H1 واحد فقط؛ فهرس تلقائي؛ ملاحظة info ثابتة؛ مقدمة من ثلاث فقرات: dropcap ثم normal ثم normal، مع keyPoints بينها إذا كانت مفعّلة، ثم اقتباس s1',
     'H2 متسلسلة حسب نوع المقال ونيّة البحث؛ H3/H4 عند وجود تفريع حقيقي فقط',
-    hasConclusion ? 'FAQ مستقل بمقدمة و4–5 أسئلة وإجابة ثم فقرة ربط؛ خاتمة من فقرتين قبل مرجع المقال' : 'FAQ مستقل بمقدمة و4–5 أسئلة وإجابة ثم فقرة ربط؛ تخطّ الخاتمة لأن خيارها معطّل',
+    hasConclusion ? 'FAQ مستقل بمقدمة و5–6 أسئلة وإجابة ثم فقرة ربط؛ خاتمة من فقرتين قبل مرجع المقال' : 'FAQ مستقل بمقدمة و5–6 أسئلة وإجابة ثم فقرة ربط؛ تخطّ الخاتمة لأن خيارها معطّل',
     'كل قسم H2: فقرة تمهيدية + شرح indent + عناصر مناسبة + اقتباس s2 + فقرة ختامية + أكورديون ac',
     hasTables ? 'جدول عند فائدته فقط، مع فقرة تقديم تشرح المقارنة' : '',
     hasLists ? 'قائمة نقطية فقط حين تضيف قيمة، مع فقرة تقديم' : '',
