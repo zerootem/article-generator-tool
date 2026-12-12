@@ -1573,6 +1573,65 @@ function aiNotifyOptionalReset(){
 }
 window.resetAiOptionalElements = resetAiOptionalElements;
 
+const MODWEEB_MIN_H2 = {xs: 5, sm: 7, md: 10, lg: 14};
+function modweebContentH2Count(sections){
+    return (sections || []).filter(section => section && section.type === 'heading'
+        && /^h2$/i.test(section.headingLevel || '')
+        && !/(الأسئلة الشائعة|الخاتمة|الخلاصة|\bFAQ\b|Conclusion)/i.test(String(section.content || ''))).length;
+}
+function modweebIsContentSection(section){
+    if (!section || typeof section !== 'object') return false;
+    const allowed = ['heading','paragraph','note','alert','blockquote','steps','list','keyPoints','table','mark','code','inlineCode','kbd','accordion','accordionGroup','spoiler'];
+    if (!allowed.includes(section.type)) return false;
+    if (section.type === 'heading' && /^h1$/i.test(section.headingLevel || '')) return false;
+    if (section.type === 'heading' && /(الأسئلة الشائعة|الخاتمة|الخلاصة|\bFAQ\b|Conclusion)/i.test(String(section.content || ''))) return false;
+    if (section.type === 'heading') section.content = typeof modweebCleanHeadingText === 'function' ? modweebCleanHeadingText(section.content || '') : String(section.content || '');
+    return true;
+}
+async function modweebExtendArticleSections(data, params, systemPrompt, minH2){
+    if (!data || !Array.isArray(data.sections) || !minH2) return data;
+    const sections = data.sections.slice();
+    let count = modweebContentH2Count(sections);
+    const maxRounds = window.modweebAI?.getGenerationMode?.() === 'manus' ? 1 : 2;
+    let rounds = 0;
+    while (count < minH2 && rounds < maxRounds) {
+        rounds++;
+        const existing = sections.filter(section => section.type === 'heading' && /^h2$/i.test(section.headingLevel || ''))
+            .map(section => String(section.content || '').trim()).filter(Boolean);
+        const need = Math.min(4, minH2 - count);
+        window.modweebGenLog?.stage(3, 'إكمال الأقسام الناقصة (' + count + '/' + minH2 + ')');
+        const ask = [
+            'استكمال المقال حول: ' + params.topic,
+            params.mainKeyword ? 'الكلمة الرئيسية: ' + params.mainKeyword : '',
+            existing.length ? 'الأقسام المكتوبة حتى الآن: ' + existing.join('؛ ') : '',
+            'أضف الآن ' + need + ' أقسام H2 جديدة فقط، بمواضيع مختلفة غير مكررة ولا معاد صياغتها.',
+            'لكل قسم: paragraph normal تمهيدية من 5–8 جمل، ثم paragraph indent من 3–6 جمل، ثم عناصر مناسبة (H3، steps، table، list، note/alert، mark، inline code)، ثم blockquote quoteStyle s2، ثم فقرة normal ختامية، ثم accordion accordionType ac.',
+            'أخرج JSON فقط بالشكل {"sections":[...]}، ولا تضف basics أو h1 أو toc أو المقدمة أو الأسئلة الشائعة أو الخاتمة أو pRef.'
+        ].filter(Boolean).join('\n');
+        try {
+            const raw = await aiCallForArticle({
+                systemPrompt: systemPrompt + '\n\nمهمة استكمال: أخرج JSON صالحاً فقط بالمفتاح sections، بأقسام محتوى جديدة بنفس جودة المقال.',
+                userPrompt: ask,
+                maxTokens: Math.min(modweebArticleTokenBudget(params.size), 16000),
+                temperature: 0.6,
+                jsonMode: true
+            });
+            const parsed = window.modweebAI.parseJSON(raw);
+            const extra = Array.isArray(parsed?.sections) ? parsed.sections.filter(modweebIsContentSection) : [];
+            if (!extra.length) break;
+            const faqIndex = sections.findIndex(section => section.type === 'heading' && /^h2$/i.test(section.headingLevel || '')
+                && /(الأسئلة الشائعة|^faq$)/i.test(String(section.content || '').trim()));
+            const insertAt = faqIndex > 0 ? faqIndex : sections.length;
+            sections.splice(insertAt, 0, ...extra);
+            data.sections = sections;
+            count = modweebContentH2Count(sections);
+        } catch (error) {
+            console.warn('[ModWeeb] تعذر استكمال الأقسام الناقصة:', error);
+            break;
+        }
+    }
+    return data;
+}
 async function aiCallForArticle(request){
     if (window.modweebAI?.getGenerationMode?.() === 'manus') {
         const worker = window.modweebWorkerAI;
@@ -1704,7 +1763,7 @@ async function aiGenerateArticle(){
             const retryRaw = await aiCallForArticle({
                 systemPrompt: systemPrompt + '\nأولوية قصوى: يجب أن يبقى JSON مكتملاً وقابلاً للتحليل؛ اختصر الفقرات قبل أن تقطع البنية.',
                 userPrompt: userPrompt + '\n\n[إعادة محاولة] استجابتك السابقة لم تكن JSON مكتملاً أو لم تحتوِ أقساماً صالحة. أخرج الآن JSON صالحاً ومكتملاً فقط بنفس المخطط، بفقرات أقصر قليلاً، وأغلق كل الأقواس والاقتباسات.',
-                maxTokens: Math.min(modweebArticleTokenBudget(params.size), 16000),
+                maxTokens: Math.min(modweebArticleTokenBudget(params.size), 24000),
                 temperature: 0.5,
                 jsonMode: true
             });
@@ -1718,6 +1777,8 @@ async function aiGenerateArticle(){
             ? window.modweebExtractYoutubeId(params.youtubeReference) : '';
         /* لا نثق بأي معرّف فيديو أنشأه النموذج؛ يُقبل فقط رابط/معرّف أدخله المستخدم. */
         data.sections = data.sections.filter(section => section && section.type !== 'lazyYt');
+        const minH2 = MODWEEB_MIN_H2[String(params.size || 'md')] || MODWEEB_MIN_H2.md;
+        data = await modweebExtendArticleSections(data, params, systemPrompt, minH2);
         if (videoId) {
             const nextH2 = data.sections.findIndex((section, index) => index > 0 && section.type === 'heading' && /^h2$/i.test(section.headingLevel || ''));
             const insertAt = nextH2 > 0 ? nextH2 : Math.min(3, data.sections.length);
